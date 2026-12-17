@@ -47,9 +47,9 @@ function removeItem(id) {
 async function doSync() {
   if (!cfg.worker || !cfg.token) return;
   try {
-    const r = await syncNow(cfg, all, { tmdb: cfg.tmdb, omdb: cfg.omdb, rawg: cfg.rawg, cv: cfg.cv });
+    const r = await syncNow(cfg, all, { tmdb: cfg.tmdb, omdb: cfg.omdb, rawg: cfg.rawg, cv: cfg.cv, discogs: cfg.discogs });
     all = r.items;
-    if (r.settings) { for (const k of ["tmdb", "omdb", "rawg", "cv"]) if (r.settings[k] && !cfg[k]) cfg[k] = r.settings[k]; save(LS.cfg, cfg); setConfig(cfg); }
+    if (r.settings) { for (const k of ["tmdb", "omdb", "rawg", "cv", "discogs"]) if (r.settings[k] && !cfg[k]) cfg[k] = r.settings[k]; save(LS.cfg, cfg); setConfig(cfg); }
     save(LS.items, all); render();
     $("syncState").textContent = "Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   } catch (e) {
@@ -87,6 +87,8 @@ function queueEnrich(id) {
       if (!cur.creator && r.creator) upd.creator = r.creator.slice(0, 200);
       if (!cur.year && r.year) upd.year = r.year;
       if (r.type && r.type !== cur.type && !cur.typeLocked) upd.type = r.type;
+      if (!cur.format && r.format && TYPES[upd.type].formats.includes(r.format)) upd.format = r.format;
+      if (!cur.series && r.series) upd.series = r.series.slice(0, 200);
       enriching.delete(id); upsert(upd);
     } catch { enriching.delete(id); toast("Couldn't load details. Check your connection."); }
     renderOpenItem();
@@ -112,8 +114,8 @@ function filtered() {
 }
 function coverHTML(i, cls = "cv") {
   return imgOk(i.cover)
-    ? `<div class="${cls}" style="--c:${color(i.type)}"><img src="${esc(i.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('ph');this.remove()"><span class="dot"></span><b></b></div>`
-    : `<div class="${cls} ph" style="--c:${color(i.type)}"><b>${esc(i.title)}</b></div>`;
+    ? `<div class="${cls}${i.type === "vinyl" ? " sq" : ""}" style="--c:${color(i.type)}"><img src="${esc(i.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('ph');this.remove()"><span class="dot"></span><b></b></div>`
+    : `<div class="${cls} ph${i.type === "vinyl" ? " sq" : ""}" style="--c:${color(i.type)}"><b>${esc(i.title)}</b></div>`;
 }
 function render() {
   const items = live(), owned = (t) => items.filter((i) => (t === "all" || i.type === t) && i.status !== "Wishlist").length;
@@ -170,6 +172,7 @@ function renderOpenItem(force) {
     ${d.summary ? `<div class="it-sec"><h3>About</h3><p class="about">${esc(d.summary)}</p></div>` : ""}
     ${d.dyk?.length || d.behind ? `<div class="it-sec dyk"><h3>Did you know?</h3>${d.dyk?.length ? `<ul>${d.dyk.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${d.behind ? `<h4>Behind the scenes</h4><p class="about">${esc(d.behind.text)}</p>` : ""}</div>` : ""}
+    ${d.tracks?.length ? `<div class="it-sec"><h3>Tracklist</h3><ol class="tracks">${d.tracks.map((t) => `<li><span>${esc(t.pos)}</span><b>${esc(t.title)}</b><span>${esc(t.len)}</span></li>`).join("")}</ol></div>` : ""}
     ${cast ? `<div class="it-sec"><h3>Cast</h3><div class="cast">${cast}</div></div>` : ""}
     ${links ? `<div class="it-sec"><h3>More</h3><div class="links">${links}</div></div>` : ""}
     <div class="it-sec"><h3>My copy</h3></div>
@@ -352,7 +355,7 @@ $("scanFile").addEventListener("change", async (e) => {
 });
 
 /* ---------- settings & backup ---------- */
-const KEYS = { kTmdb: "tmdb", kOmdb: "omdb", kRawg: "rawg", kCv: "cv", kWorker: "worker", kToken: "token" };
+const KEYS = { kTmdb: "tmdb", kOmdb: "omdb", kRawg: "rawg", kCv: "cv", kDiscogs: "discogs", kWorker: "worker", kToken: "token" };
 function openSettings() {
   for (const [id, k] of Object.entries(KEYS)) $(id).value = cfg[k] || "";
   $("bk").value = "";

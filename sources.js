@@ -8,6 +8,7 @@ export const TYPES = {
     platforms: [] }, // filled from CONSOLES below
   book: { label: "Books", one: "Book", creator: "Author", formats: ["Hardcover", "Paperback", "Ebook", "Audiobook"] },
   comic: { label: "Comics", one: "Comic", creator: "Writer / artist", formats: ["Single issue", "Trade paperback", "Hardcover", "Omnibus", "Manga volume", "Digital"] },
+  vinyl: { label: "Vinyl", one: "Record", creator: "Artist", formats: ["LP", "Double LP", "Triple LP", '7" single', '10"', '12" single', "Box set", "Picture disc"] },
 };
 
 // Consoles, grouped by maker, in the order they're shown.
@@ -27,7 +28,7 @@ export function migratePlatform(p) { return OLD[p] || p || ""; }
 let cfg = {};
 export function setConfig(c) { cfg = c || {}; }
 export function available() {
-  return { movie: !!cfg.tmdb, tv: !!cfg.tmdb, game: !!cfg.rawg, book: true, comic: true, comicVine: !!(cfg.cv && cfg.worker) };
+  return { movie: !!cfg.tmdb, tv: !!cfg.tmdb, game: !!cfg.rawg, book: true, comic: true, vinyl: true, comicVine: !!(cfg.cv && cfg.worker) };
 }
 
 const https = (u) => (typeof u === "string" ? u.replace(/^http:\/\//, "https://") : "");
@@ -204,10 +205,88 @@ async function enrichComicVine(it) {
       links: [["Comic Vine", https(r.site_detail_url)], ["Reviews on Goodreads", `https://www.goodreads.com/search?q=${enc(it.title)}`]] } };
 }
 
+/* ---------- Vinyl: MusicBrainz + Cover Art Archive (+ Discogs if a token is set) ---------- */
+const MB = "https://musicbrainz.org/ws/2";
+const artistOf = (ac) => (ac || []).map((a) => a.name + (a.joinphrase || "")).join("").trim();
+const mins = (ms) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}` : "");
+function vinylFormat(media) {
+  const v = (media || []).filter((m) => /vinyl/i.test(m.format || ""));
+  if (!v.length) return "";
+  const f = v.map((m) => m.format).join(" ");
+  if (v.length >= 4) return "Box set";
+  if (/7"/.test(f)) return '7" single';
+  if (/10"/.test(f)) return '10"';
+  return v.length === 3 ? "Triple LP" : v.length === 2 ? "Double LP" : "LP";
+}
+async function searchVinyl(q) {
+  const d = await get(`${MB}/release-group/?query=${enc(q)}&limit=8&fmt=json`);
+  return (d?.["release-groups"] || []).map((g) => ({
+    type: "vinyl", title: g.title, year: yr(g["first-release-date"]), creator: artistOf(g["artist-credit"]),
+    cover: `https://coverartarchive.org/release-group/${g.id}/front-250`, sub: [artistOf(g["artist-credit"]), g["primary-type"]].filter(Boolean).join(" · "), ref: { mbg: g.id },
+  }));
+}
+async function discogs(path) {
+  return get(`https://api.discogs.com${path}${path.includes("?") ? "&" : "?"}token=${enc(cfg.discogs)}`, { proxy: true });
+}
+async function enrichVinyl(it) {
+  let gid = it.ref?.mbg, rid = it.ref?.mbr;
+  if (!gid && !rid) { const s = await searchVinyl(`${it.title} ${it.creator || ""}`.trim()); const m = pick(s, it); if (!m) return null; gid = m.ref.mbg; }
+  if (!gid && rid) { const r0 = await get(`${MB}/release/${rid}?inc=release-groups&fmt=json`); gid = r0?.["release-group"]?.id; }
+  const g = await get(`${MB}/release-group/${gid}?inc=artist-credits+genres+ratings+releases&fmt=json`);
+  if (!g) return null;
+  if (!rid) { // prefer a vinyl pressing for the tracklist and label
+    const rels = g.releases || [];
+    rid = (rels.find((r) => r.status === "Official") || rels[0])?.id;
+  }
+  const r = rid ? await get(`${MB}/release/${rid}?inc=recordings+labels+media&fmt=json`).catch(() => null) : null;
+  const tracks = (r?.media || []).flatMap((m, mi) => (m.tracks || []).map((t) => ({ pos: t.number || `${mi + 1}.${t.position}`, title: t.title, len: mins(t.length) }))).slice(0, 40);
+  const label = (r?.["label-info"] || []).map((l) => [l.label?.name, l["catalog-number"]].filter(Boolean).join(" ")).filter(Boolean)[0] || "";
+  const total = (r?.media || []).flatMap((m) => m.tracks || []).reduce((s, t) => s + (t.length || 0), 0);
+  const artist = artistOf(g["artist-credit"]);
+  const q = `${artist} ${it.title}`.trim();
+  const out = { cover: `https://coverartarchive.org/release-group/${gid}/front-500`, creator: artist, year: yr(g["first-release-date"]), ref: { mbg: gid, mbr: rid },
+    format: vinylFormat(r?.media), series: label,
+    info: { tracks, sources: ["MusicBrainz"],
+      facts: [["Artist", artist], ["Released", yr(g["first-release-date"])], ["Type", g["primary-type"]], ["Label", label],
+        ["Genre", (g.genres || []).sort((a, b) => b.count - a.count).slice(0, 2).map((x) => x.name).join(", ")],
+        ["Length", total ? (total >= 3600000 ? `${Math.floor(total / 3600000)}h ${Math.round((total % 3600000) / 60000)}m` : `${Math.round(total / 60000)} min`) : ""],
+        ["Listener rating", g.rating?.value ? `${g.rating.value.toFixed(1)}/5` : ""]],
+      links: [["Market value on Discogs", `https://www.discogs.com/search/?q=${enc(q)}&type=all&format_exact=Vinyl`],
+        ["eBay sold prices", `https://www.ebay.com/sch/i.html?_nkw=${enc(q + " vinyl")}&LH_Sold=1&LH_Complete=1`],
+        ["MusicBrainz", `https://musicbrainz.org/release-group/${gid}`]] } };
+  if (cfg.discogs) {
+    try {
+      const s = await discogs(`/database/search?type=release&format=Vinyl&q=${enc(q)}&per_page=1`);
+      const hit = s?.results?.[0];
+      if (hit) {
+        const [st, rel] = await Promise.all([discogs(`/marketplace/stats/${hit.id}`).catch(() => null), discogs(`/releases/${hit.id}`).catch(() => null)]);
+        const low = st?.lowest_price?.value;
+        out.info.facts.push(["Lowest price on Discogs", low ? `${st.lowest_price.currency === "USD" ? "$" : ""}${low.toFixed(2)}${st.lowest_price.currency !== "USD" ? " " + st.lowest_price.currency : ""}` : ""],
+          ["For sale on Discogs", st?.num_for_sale ? String(st.num_for_sale) : ""],
+          ["Discogs rating", rel?.community?.rating?.average ? `${rel.community.rating.average.toFixed(1)}/5` : ""],
+          ["Collectors who own it", rel?.community?.have ? rel.community.have.toLocaleString("en-US") : ""]);
+        if (rel?.community?.want) out.info.dyk = [`${rel.community.want.toLocaleString("en-US")} Discogs collectors have it on their wantlist.`];
+        if (hit.uri) out.info.links[0] = ["Market value on Discogs", "https://www.discogs.com" + hit.uri];
+        out.info.sources.push("Discogs");
+      }
+    } catch {}
+  }
+  return out;
+}
+async function vinylByBarcode(code) {
+  const d = await get(`${MB}/release/?query=barcode:${code}&limit=5&fmt=json`).catch(() => null);
+  const rels = d?.releases || [];
+  const r = rels.find((x) => (x.media || []).some((m) => /vinyl/i.test(m.format || ""))) || null;
+  if (!r) return null;
+  const gid = r["release-group"]?.id;
+  return { type: "vinyl", title: r.title, year: yr(r.date), creator: artistOf(r["artist-credit"]), format: vinylFormat(r.media),
+    cover: gid ? `https://coverartarchive.org/release-group/${gid}/front-250` : "", ref: { mbg: gid, mbr: r.id, upc: code }, code };
+}
+
 /* ---------- Wikipedia + Wikidata ("Did you know?") ---------- */
 const WP = "https://en.wikipedia.org/w/api.php";
 const WD = "https://www.wikidata.org/w/api.php";
-const BEHIND = /^(production|development|filming|casting|background|conception|creation|writing|making|design|origins?|inspiration|publication( history)?|composition)\b/i;
+const BEHIND = /^(production|development|filming|casting|background|conception|creation|writing|making|design|origins?|inspiration|publication( history)?|composition|recording|music)\b/i;
 
 function firstSentences(t, n) {
   const out = []; let len = 0;
@@ -242,7 +321,7 @@ async function wiki(q) {
 }
 
 const P = { filmed: "P915", setIn: "P840", award: "P166", nominated: "P1411", basedOn: "P144", box: "P2142", budget: "P2130",
-  series: "P179", follows: "P155", followedBy: "P156", adapted: "P4969", composer: "P86", engine: "P408", narrator: "P2438" };
+  series: "P179", follows: "P155", followedBy: "P156", adapted: "P4969", composer: "P86", engine: "P408", narrator: "P2438", producer: "P162", recordedAt: "P483" };
 const ids = (c, p) => (c[p] || []).map((x) => x.mainsnak?.datavalue?.value?.id).filter(Boolean);
 function money(c, p) {
   const v = (c[p] || []).map((x) => x.mainsnak?.datavalue?.value).find((v) => v?.amount && /Q4917$/.test(v.unit || "")); // US dollars
@@ -255,14 +334,13 @@ const list = (a, n = 3) => { a = a.slice(0, n); return a.length < 2 ? a.join("")
 async function wikidataFacts(qid, type) {
   const d = await get(`${WD}?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`);
   const c = d?.entities?.[qid]?.claims; if (!c) return [];
-  const want = [...new Set([P.filmed, P.setIn, P.award, P.basedOn, P.series, P.follows, P.followedBy, P.adapted, P.composer, P.engine, P.narrator].flatMap((p) => ids(c, p).slice(0, 6)))].slice(0, 50);
+  const want = [...new Set([P.filmed, P.setIn, P.award, P.basedOn, P.series, P.follows, P.followedBy, P.adapted, P.composer, P.engine, P.narrator, P.producer, P.recordedAt].flatMap((p) => ids(c, p).slice(0, 6)))].slice(0, 50);
   const names = {};
   if (want.length) {
     const l = await get(`${WD}?action=wbgetentities&ids=${want.join("|")}&props=labels&languages=en&format=json&origin=*`).catch(() => null);
     for (const [k, v] of Object.entries(l?.entities || {})) if (v.labels?.en?.value) names[k] = v.labels.en.value;
   }
   const nm = (p) => ids(c, p).map((x) => names[x]).filter(Boolean);
-  const kind = { movie: "film", tv: "show", game: "game", book: "book", comic: "comic" }[type] || "work";
   const out = [];
   const filmed = nm(P.filmed); if (filmed.length) out.push(`Filmed in ${list(filmed)}.`);
   const set = nm(P.setIn); if (set.length) out.push(`The story is set in ${list(set)}.`);
@@ -283,6 +361,10 @@ async function wikidataFacts(qid, type) {
   const comp = nm(P.composer); if (comp.length && type !== "book") out.push(`The music is by ${list(comp, 2)}.`);
   const eng = nm(P.engine); if (eng.length && type === "game") out.push(`Built on the ${eng[0]} engine.`);
   const narr = nm(P.narrator); if (narr.length) out.push(`Narrated by ${list(narr, 2)}.`);
+  if (type === "vinyl") {
+    const prod = nm(P.producer); if (prod.length) out.push(`Produced by ${list(prod, 2)}.`);
+    const at = nm(P.recordedAt); if (at.length) out.push(`Recorded at ${list(at, 2)}.`);
+  }
   return out.slice(0, 8).map((x) => x.replace(/\bthe the\b/gi, "the"));
 }
 
@@ -301,9 +383,10 @@ export async function search(type, q) {
     tv: () => (a.tv ? searchTmdb("tv", q) : []),
     game: () => (a.game ? searchRawg(q) : []),
     book: () => searchOpenLibrary(q, "book"),
+    vinyl: () => searchVinyl(q),
     comic: () => (a.comicVine ? searchComicVine(q).catch(() => searchOpenLibrary(q, "comic")) : searchOpenLibrary(q, "comic")),
   };
-  const types = type === "all" ? ["movie", "tv", "game", "book"] : [type];
+  const types = type === "all" ? ["movie", "tv", "game", "book", "vinyl"] : [type];
   const res = await Promise.all(types.map((t) => jobs[t]().catch(() => [])));
   if (type !== "all") return res[0];
   const out = []; // interleave so each type shows near the top
@@ -315,11 +398,12 @@ export async function enrich(it) {
   let r = null;
   if (it.type === "movie" || it.type === "tv") r = cfg.tmdb ? await enrichTmdb(it) : null;
   else if (it.type === "game") r = cfg.rawg ? await enrichRawg(it) : null;
+  else if (it.type === "vinyl") r = await enrichVinyl(it);
   else if (it.type === "comic" && it.ref?.cv && cfg.cv && cfg.worker) r = await enrichComicVine(it);
   else r = await enrichBook(it);
   r = r || { info: { facts: [], links: [], sources: [] } };
-  const hint = { movie: "film", tv: "TV series", game: "video game", book: "novel", comic: "comic" }[it.type];
-  const w = await wiki(`${it.title} ${it.year || ""} ${hint}`).catch(() => null);
+  const hint = { movie: "film", tv: "TV series", game: "video game", book: "novel", comic: "comic", vinyl: "album" }[it.type];
+  const w = await wiki(`${it.title} ${it.type === "vinyl" ? it.creator || "" : it.year || ""} ${hint}`).catch(() => null);
   const dyk = [...(r.info.dyk || [])];
   if (w) {
     if (!r.info.summary) r.info.summary = w.text;
@@ -360,6 +444,8 @@ export async function lookupBarcode(code) {
     if (r) { r.ref = { ...r.ref, isbn: code }; r.code = code; }
     return r || null;
   }
+  const rec = await vinylByBarcode(code);
+  if (rec) return rec;
   const d = await get(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, { proxy: true });
   const p = d?.items?.[0];
   if (!p) return null;

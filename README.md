@@ -1,6 +1,6 @@
 # Media catalog
 
-Keep track of the movies, TV shows, video games, books and comics you own.
+Keep track of the movies, TV shows, video games, books, comics and vinyl records you own.
 Scan barcodes with your phone's camera, or search by title, and covers and details fill in by themselves.
 Each item gets a **Did you know?** section with facts from Wikipedia and Wikidata: where it was filmed, budget and box office, awards, what it's based on, sequels, and a behind-the-scenes paragraph.
 Everything is free to run.
@@ -25,13 +25,14 @@ Everything is free to run.
 4. Open it on your phone in Chrome. Then use the **⋮** menu → **Add to Home screen** (or **Install app**) so it opens like an app.
 
 ### 2. Get your free keys (about 5 minutes each)
-Books work without any key. Paste each key into the app's **Settings** (gear icon).
+Books and vinyl work without any key (vinyl uses MusicBrainz and the Cover Art Archive). Paste each key into the app's **Settings** (gear icon).
 
 | Key | For | Where |
 |---|---|---|
 | TMDB | Movies and TV: posters, cast, ratings | themoviedb.org → sign up → Settings → API → request a key (choose "Developer", personal use) |
 | OMDb | IMDb and Rotten Tomatoes ratings | omdbapi.com → API Key → Free (1,000 lookups a day) |
 | RAWG | Video games: art, developer, scores | rawg.io/apidocs → Get API key |
+| Discogs (optional) | Vinyl: lowest price for sale, collector stats | discogs.com → sign up → Settings → Developers → Generate new token |
 | Comic Vine | Comics | comicvine.gamespot.com/api → sign in → get key (needs the helper in step 3) |
 
 ### 3. Optional: the helper (sync between devices, and better barcode lookups)

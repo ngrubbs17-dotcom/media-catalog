@@ -3,7 +3,7 @@
 // - GET  /proxy  fetches barcode and Comic Vine data that browsers can't reach directly
 // Setup: bind a KV namespace as CATALOG and add a secret named SYNC_TOKEN (your helper password).
 
-const ALLOWED = ["api.upcitemdb.com", "comicvine.gamespot.com"];
+const ALLOWED = ["api.upcitemdb.com", "comicvine.gamespot.com", "api.discogs.com"];
 
 const cors = (origin) => ({
   "Access-Control-Allow-Origin": origin || "*",
