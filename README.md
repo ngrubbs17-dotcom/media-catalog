@@ -2,6 +2,7 @@
 
 Keep track of the movies, TV shows, video games, books and comics you own.
 Scan barcodes with your phone's camera, or search by title, and covers and details fill in by themselves.
+Each item gets a **Did you know?** section with facts from Wikipedia and Wikidata: where it was filmed, budget and box office, awards, what it's based on, sequels, and a behind-the-scenes paragraph.
 Everything is free to run.
 
 ## What's in here
@@ -50,4 +51,5 @@ Edit any file on github.com (open the file → pencil icon → **Commit changes*
 - Barcode lookups for movies and games use UPCitemdb's free tier, about 100 a day. Books (ISBNs) have no daily limit.
 - Game art comes from RAWG and is usually a screenshot, not the box art. Use **Edit → Use my own photo** for a box picture.
 - Market value and manuals are links to PriceCharting, eBay sold listings and archive.org searches. Free sources don't give exact prices.
+- IMDb's own trivia isn't available for free, so the app links to it. Did you know? facts come from Wikipedia and Wikidata, and are fuller for well-known titles.
 - Cover-text reading works best on large, plain titles in good light. Stylized logos are hard; use the barcode or search instead.

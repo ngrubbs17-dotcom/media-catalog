@@ -149,6 +149,8 @@ function renderOpenItem(force) {
       ${d.awards ? `<p class="it-meta">${esc(d.awards)}</p>` : ""}</div></div>
     ${facts ? `<div class="facts">${facts}</div>` : ""}
     ${d.summary ? `<div class="it-sec"><h3>About</h3><p class="about">${esc(d.summary)}</p></div>` : ""}
+    ${d.dyk?.length || d.behind ? `<div class="it-sec dyk"><h3>Did you know?</h3>${d.dyk?.length ? `<ul>${d.dyk.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${d.behind ? `<h4>Behind the scenes</h4><p class="about">${esc(d.behind.text)}</p>` : ""}</div>` : ""}
     ${cast ? `<div class="it-sec"><h3>Cast</h3><div class="cast">${cast}</div></div>` : ""}
     ${links ? `<div class="it-sec"><h3>More</h3><div class="links">${links}</div></div>` : ""}
     <div class="it-sec"><h3>My copy</h3></div>

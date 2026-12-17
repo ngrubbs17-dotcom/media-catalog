@@ -91,6 +91,7 @@ async function enrichTmdb(it) {
         out.info.facts.unshift(["IMDb", o.imdbRating && o.imdbRating !== "N/A" ? `${o.imdbRating}/10` : ""], ["Rotten Tomatoes", rt]);
         if (o.Metascore && o.Metascore !== "N/A") out.info.facts.push(["Metascore", o.Metascore]);
         if (o.Awards && o.Awards !== "N/A") out.info.awards = o.Awards;
+        if (o.BoxOffice && o.BoxOffice !== "N/A") out.info.dyk = [`Earned ${o.BoxOffice} at the US box office.`];
         out.info.sources.push("OMDb");
       }
     } catch {}
@@ -186,12 +187,86 @@ async function enrichComicVine(it) {
       links: [["Comic Vine", https(r.site_detail_url)], ["Reviews on Goodreads", `https://www.goodreads.com/search?q=${enc(it.title)}`]] } };
 }
 
-/* ---------- Wikipedia (extra summary for anything) ---------- */
+/* ---------- Wikipedia + Wikidata ("Did you know?") ---------- */
+const WP = "https://en.wikipedia.org/w/api.php";
+const WD = "https://www.wikidata.org/w/api.php";
+const BEHIND = /^(production|development|filming|casting|background|conception|creation|writing|making|design|origins?|inspiration|publication( history)?|composition)\b/i;
+
+function firstSentences(t, n) {
+  const out = []; let len = 0;
+  for (const p of t.split(/\n+/).map((x) => x.trim()).filter((x) => x.length > 60)) {
+    for (const sen of p.match(/[^.!?]+[.!?]+(\s|$)/g) || [p]) {
+      if (len + sen.length > n && out.length) return out.join("").trim();
+      out.push(sen); len += sen.length;
+    }
+    if (len > n * 0.6) break;
+  }
+  return out.join("").trim();
+}
+
 async function wiki(q) {
-  const s = await get(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc(q)}&srlimit=1&format=json&origin=*`);
+  const s = await get(`${WP}?action=query&list=search&srsearch=${enc(q)}&srlimit=1&format=json&origin=*`);
   const t = s?.query?.search?.[0]?.title; if (!t) return null;
-  const d = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${enc(t.replace(/ /g, "_"))}`);
-  return d?.extract ? { text: clip(d.extract, 700), url: d.content_urls?.desktop?.page } : null;
+  const d = await get(`${WP}?action=query&prop=extracts|pageprops&explaintext=1&exsectionformat=wiki&redirects=1&titles=${enc(t)}&format=json&formatversion=2&origin=*`);
+  const pg = d?.query?.pages?.[0]; if (!pg?.extract) return null;
+  // Split the article into its top-level sections.
+  const parts = pg.extract.split(/\n(={2,})\s*([^=\n]+?)\s*\1\n/);
+  const intro = parts[0];
+  let behind = null;
+  for (let i = 1; i < parts.length; i += 3) {
+    if (parts[i] !== "==" || !BEHIND.test(parts[i + 1])) continue;
+    let body = parts[i + 2];
+    for (let j = i + 3; j < parts.length && parts[j] !== "=="; j += 3) body += "\n" + parts[j + 2]; // include its subsections
+    const text = firstSentences(body, 650);
+    if (text) { behind = { heading: parts[i + 1], text }; break; }
+  }
+  const url = `https://en.wikipedia.org/wiki/${enc(pg.title.replace(/ /g, "_"))}`;
+  return { text: clip(firstSentences(intro, 700), 700), url, behind, qid: pg.pageprops?.wikibase_item };
+}
+
+const P = { filmed: "P915", setIn: "P840", award: "P166", nominated: "P1411", basedOn: "P144", box: "P2142", budget: "P2130",
+  series: "P179", follows: "P155", followedBy: "P156", adapted: "P4969", composer: "P86", engine: "P408", narrator: "P2438" };
+const ids = (c, p) => (c[p] || []).map((x) => x.mainsnak?.datavalue?.value?.id).filter(Boolean);
+function money(c, p) {
+  const v = (c[p] || []).map((x) => x.mainsnak?.datavalue?.value).find((v) => v?.amount && /Q4917$/.test(v.unit || "")); // US dollars
+  if (!v) return "";
+  const n = Math.abs(parseFloat(v.amount));
+  return n >= 1e9 ? `$${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `$${Math.round(n / 1e6)} million` : `$${Math.round(n).toLocaleString("en-US")}`;
+}
+const list = (a, n = 3) => { a = a.slice(0, n); return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
+
+async function wikidataFacts(qid, type) {
+  const d = await get(`${WD}?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`);
+  const c = d?.entities?.[qid]?.claims; if (!c) return [];
+  const want = [...new Set([P.filmed, P.setIn, P.award, P.basedOn, P.series, P.follows, P.followedBy, P.adapted, P.composer, P.engine, P.narrator].flatMap((p) => ids(c, p).slice(0, 6)))].slice(0, 50);
+  const names = {};
+  if (want.length) {
+    const l = await get(`${WD}?action=wbgetentities&ids=${want.join("|")}&props=labels&languages=en&format=json&origin=*`).catch(() => null);
+    for (const [k, v] of Object.entries(l?.entities || {})) if (v.labels?.en?.value) names[k] = v.labels.en.value;
+  }
+  const nm = (p) => ids(c, p).map((x) => names[x]).filter(Boolean);
+  const kind = { movie: "film", tv: "show", game: "game", book: "book", comic: "comic" }[type] || "work";
+  const out = [];
+  const filmed = nm(P.filmed); if (filmed.length) out.push(`Filmed in ${list(filmed)}.`);
+  const set = nm(P.setIn); if (set.length) out.push(`The story is set in ${list(set)}.`);
+  const based = nm(P.basedOn); if (based.length) out.push(`Based on ${list(based, 2)}.`);
+  const box = money(c, P.box), budget = money(c, P.budget);
+  if (box && budget) out.push(`Made on a ${budget} budget and earned ${box} at the box office.`);
+  else if (box) out.push(`Earned ${box} at the box office.`);
+  else if (budget) out.push(`Had a budget of ${budget}.`);
+  const awards = nm(P.award), nAw = (c[P.award] || []).length, nNom = (c[P.nominated] || []).length;
+  if (nAw > 3) out.push(`Won ${nAw} major awards, including ${list(awards, 2)}.`);
+  else if (awards.length) out.push(`Won the ${list(awards)}.`);
+  if (nNom > 1) out.push(`Was nominated for ${nNom} major awards.`);
+  const series = nm(P.series); if (series.length) out.push(`Part of the ${series[0]} series.`);
+  const prev = nm(P.follows), next = nm(P.followedBy);
+  if (prev.length) out.push(`A follow-up to ${prev[0]}.`);
+  if (next.length) out.push(`Followed by ${next[0]}.`);
+  const adapted = nm(P.adapted); if (adapted.length) out.push(`Adapted into ${list(adapted, 2)}.`);
+  const comp = nm(P.composer); if (comp.length && type !== "book") out.push(`The music is by ${list(comp, 2)}.`);
+  const eng = nm(P.engine); if (eng.length && type === "game") out.push(`Built on the ${eng[0]} engine.`);
+  const narr = nm(P.narrator); if (narr.length) out.push(`Narrated by ${list(narr, 2)}.`);
+  return out.slice(0, 8).map((x) => x.replace(/\bthe the\b/gi, "the"));
 }
 
 /* ---------- public API ---------- */
@@ -226,11 +301,16 @@ export async function enrich(it) {
   else if (it.type === "comic" && it.ref?.cv && cfg.cv && cfg.worker) r = await enrichComicVine(it);
   else r = await enrichBook(it);
   r = r || { info: { facts: [], links: [], sources: [] } };
-  if (!r.info.summary || it.type !== "book") {
-    const hint = { movie: "film", tv: "TV series", game: "video game", book: "novel", comic: "comic" }[it.type];
-    const w = await wiki(`${it.title} ${it.year || ""} ${hint}`).catch(() => null);
-    if (w) { if (!r.info.summary) r.info.summary = w.text; r.info.links.push(["Wikipedia", w.url]); r.info.sources.push("Wikipedia"); }
+  const hint = { movie: "film", tv: "TV series", game: "video game", book: "novel", comic: "comic" }[it.type];
+  const w = await wiki(`${it.title} ${it.year || ""} ${hint}`).catch(() => null);
+  const dyk = [...(r.info.dyk || [])];
+  if (w) {
+    if (!r.info.summary) r.info.summary = w.text;
+    if (w.behind) r.info.behind = w.behind;
+    r.info.links.push(["Wikipedia", w.url]); r.info.sources.push("Wikipedia");
+    if (w.qid) { const f = await wikidataFacts(w.qid, it.type).catch(() => []); if (f.length) { dyk.unshift(...f); r.info.sources.push("Wikidata"); } }
   }
+  r.info.dyk = [...new Set(dyk)].slice(0, 10);
   if (it.type === "movie" || it.type === "tv") {
     const q = `${it.title} ${it.format || "dvd"}`;
     r.info.links.push(["Market value", `https://www.ebay.com/sch/i.html?_nkw=${enc(q)}&LH_Sold=1&LH_Complete=1`]);
