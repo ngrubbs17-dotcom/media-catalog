@@ -1,5 +1,5 @@
 import { TYPES, CONSOLES, migratePlatform, setConfig, available, search, testKeys, enrich, lookupBarcode, isIsbn } from "./sources.js";
-import { startCamera, stopCamera, watchBarcodes, barcodeFromFile, frame, readCover } from "./scan.js";
+import { startCamera, stopCamera, watchBarcodes, barcodeFromFile, frame, readCover, torchAvailable, setTorch } from "./scan.js";
 import { syncNow } from "./sync.js";
 
 const $ = (id) => document.getElementById(id);
@@ -284,8 +284,11 @@ async function runSearch() {
   if (addType !== "all" && !available()[addType]) { $("addMsg").textContent = `Searching ${TYPES[addType].label.toLowerCase()} needs a free key. Add it in Settings.`; return; }
   $("addMsg").innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Searching…`;
   results = await search(isIsbn(q.replace(/[-\s]/g, "")) ? "book" : addType, q).catch(() => []);
+  showResults();
+}
+function showResults(msg = "Tap the right one to add it.") {
   if (!results.length) { $("addMsg").textContent = "No results. Try fewer words, or pick a type above."; $("results").innerHTML = ""; return; }
-  $("addMsg").textContent = "Tap the right one to add it.";
+  $("addMsg").textContent = msg;
   $("results").innerHTML = results.map((r, k) => `<li><button type="button" data-k="${k}">${imgOk(r.cover) ? `<img src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph"></span>`}
     <span class="tx"><span class="tag" style="--c:${color(r.type)}">${esc(TYPES[r.type].one)}</span><b>${esc(r.title)}</b>${r.year ? ` (${esc(r.year)})` : ""}<small>${esc(r.sub || r.creator || "")}</small></span></button></li>`).join("");
 }
@@ -312,10 +315,11 @@ async function setMode(m) {
   $("snapBtn").hidden = m !== "cover";
   $("codeForm").hidden = m !== "barcode";
   $("scanHint").textContent = m === "barcode" ? "Point at the barcode on the back. Items are added as they're scanned. Keep going."
-    : "Fill the frame with the front cover so the title is clear, then tap Read cover. You'll pick the right match.";
+    : "Fill the white box with the whole front cover, title and art, then tap Read cover. The words find matches and the art helps pick the right one.";
   $("camMsg").textContent = "Starting camera…";
   try {
     await startCamera(video); $("camMsg").textContent = "";
+    $("torchBtn").hidden = !torchAvailable(); $("torchBtn").setAttribute("aria-pressed", "false");
     if (m === "barcode") { scanning = true; await watchBarcodes(video, onCode); }
   } catch (e) {
     $("camMsg").textContent = location.protocol !== "https:" && location.hostname !== "localhost" ? "The camera needs the app's https address." : "Camera unavailable. Allow camera access, or use a photo.";
@@ -348,22 +352,106 @@ $("scanLog").addEventListener("click", (e) => {
   if (s) { $("scanDlg").close(); openAdd(s.dataset.search); }
 });
 $("codeForm").addEventListener("submit", (e) => { e.preventDefault(); const v = $("codeIn").value.replace(/[^\dXx]/g, ""); if (v.length >= 8) { $("codeIn").value = ""; onCode(v); } });
-async function coverToSearch(img) {
+// Which part of the camera picture is inside the white box (as fractions of the video).
+function aimCrop() {
+  const v = video.getBoundingClientRect(), a = $("aim").getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !v.width) return null;
+  const s = Math.max(v.width / vw, v.height / vh); // object-fit: cover
+  const ox = (vw * s - v.width) / 2, oy = (vh * s - v.height) / 2;
+  const x = (a.left - v.left + ox) / s / vw, y = (a.top - v.top + oy) / s / vh;
+  const w = a.width / s / vw, h = a.height / s / vh;
+  const c = (n) => Math.max(0, Math.min(1, n));
+  return { x: c(x), y: c(y), w: Math.min(w, 1 - c(x)), h: Math.min(h, 1 - c(y)) };
+}
+// Close words still count, so a slightly garbled read ("HAL0", "Combat Evolvd") still matches.
+function near(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || a.length < 4) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function scoreTitle(title, words) {
+  const t = norm(title).split(" ").filter((w) => w.length >= 2 && !["the", "of", "and", "a", "an"].includes(w));
+  if (!t.length) return 0;
+  const hit = t.filter((w) => words.some((x) => near(w, x.replace(/'/g, "")))).length;
+  return hit / t.length + hit * 0.15;
+}
+/* Cover art matching: a small "fingerprint" of a picture (rough shapes in gray, plus its mix of colors),
+   compared with the cover pictures of the possible matches. */
+function artSig(src, crop) {
+  const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
+  const [x, y, w, h] = crop ? [crop.x * sw, crop.y * sh, crop.w * sw, crop.h * sh] : [0, 0, sw, sh];
+  const c = document.createElement("canvas"); c.width = 18; c.height = 24;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(src, x, y, w, h, 0, 0, 18, 24);
+  const d = g.getImageData(0, 0, 18, 24).data, gray = [], hist = new Float32Array(64);
+  for (let i = 0; i < d.length; i += 4) {
+    gray.push(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+    hist[(d[i] >> 6) * 16 + (d[i + 1] >> 6) * 4 + (d[i + 2] >> 6)]++;
+  }
+  const m = gray.reduce((a, b) => a + b, 0) / gray.length;
+  const sd = Math.sqrt(gray.reduce((a, b) => a + (b - m) ** 2, 0) / gray.length) || 1;
+  return { gray: gray.map((v) => (v - m) / sd), hist: hist.map((v) => v / gray.length) };
+}
+function artSim(a, b) {
+  let ncc = 0, hi = 0;
+  for (let i = 0; i < a.gray.length; i++) ncc += a.gray[i] * b.gray[i];
+  for (let i = 0; i < 64; i++) hi += Math.min(a.hist[i], b.hist[i]);
+  return 0.6 * ((ncc / a.gray.length + 1) / 2) + 0.4 * hi; // 0 (nothing alike) to 1 (same picture)
+}
+async function coverSig(url) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(url, { mode: "cors", signal: ctl.signal });
+    if (!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob());
+    const s = artSig(bmp); bmp.close?.(); return s;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+async function coverToSearch(img, crop) {
   $("camMsg").textContent = "Reading cover… (first time takes a bit longer)";
   try {
-    const r = await readCover(img, (p) => ($("camMsg").textContent = `Reading cover… ${Math.round(p * 100)}%`));
+    const r = await readCover(img, (p) => ($("camMsg").textContent = `Reading cover… ${Math.round(p * 100)}%`), crop);
     $("camMsg").textContent = "";
-    if (!r.phrase) { $("camMsg").textContent = "Couldn't read a title. Get closer, with good light."; return; }
-    $("scanDlg").close(); openAdd(r.phrase);
+    if (!r.phrase) { $("camMsg").textContent = "Couldn't read a title. Fill the box with the cover, in good light."; return; }
+    $("scanDlg").close();
+    openAdd(""); $("addQ").value = r.phrase;
+    $("addMsg").innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Matching the cover…`;
+    // Search with several readings of the cover, then rank every result by how many of its words were on the cover.
+    const lists = await Promise.all(r.candidates.slice(0, 4).map((q) => search(addType, q).catch(() => [])));
+    const seen = new Set(), all = [];
+    for (const l of lists) for (const x of l) { const k = x.type + "|" + norm(x.title) + "|" + x.year; if (!seen.has(k)) { seen.add(k); all.push(x); } }
+    all.forEach((x, i) => (x._s = scoreTitle(x.title, r.words) - i * 0.001));
+    results = all.filter((x) => x._s > 0.2).sort((a, b) => b._s - a._s).slice(0, 12);
+    if (!results.length) results = all.slice(0, 8);
+    // Then let the artwork break ties: compare your photo with each match's cover picture.
+    $("addMsg").innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Comparing cover art…`;
+    try {
+      const mine = artSig(img, crop);
+      const sigs = await Promise.all(results.map((x) => (imgOk(x.cover) && x.cover.startsWith("https") ? coverSig(x.cover) : null)));
+      results.forEach((x, i) => { x._art = sigs[i] ? artSim(mine, sigs[i]) : 0.5; x._s += (x._art - 0.5) * 1.2; });
+      results.sort((a, b) => b._s - a._s);
+    } catch {}
+    showResults(results.length ? "Best matches for your cover first. Tap the right one, or fix the words above and search." : "");
   } catch { $("camMsg").textContent = "Couldn't read the cover. Try again or search by title."; }
 }
-$("snapBtn").addEventListener("click", () => { if (video.readyState >= 2) coverToSearch(frame(video)); });
+$("snapBtn").addEventListener("click", () => { if (video.readyState >= 2) coverToSearch(frame(video), aimCrop()); });
+$("torchBtn").addEventListener("click", async () => {
+  const on = $("torchBtn").getAttribute("aria-pressed") !== "true";
+  if (await setTorch(on)) $("torchBtn").setAttribute("aria-pressed", on);
+});
 $("scanFile").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   if (mode === "barcode") {
     const code = await barcodeFromFile(f).catch(() => "");
-    if (code) onCode(code); else logRow(`<span class="ph"></span><span class="tx">No barcode found in that photo<small>Try a closer, sharper shot, or use Cover text.</small></span>`);
-  } else coverToSearch(f);
+    if (code) onCode(code); else logRow(`<span class="ph"></span><span class="tx">No barcode found in that photo<small>Fill the photo with the barcode, hold steady, and avoid glare. Or type the numbers under the barcode below.</small></span>`);
+  } else { try { coverToSearch(await createImageBitmap(f), null); } catch { $("camMsg").textContent = "Couldn't open that photo."; } }
 });
 
 /* ---------- settings & backup ---------- */

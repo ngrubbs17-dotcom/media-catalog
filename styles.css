@@ -32,6 +32,7 @@ select{min-height:40px;border:1px solid var(--line);background:var(--soft);borde
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn.pri:hover{opacity:.88}
 .btn.danger{color:var(--acc)}
+.btn[aria-pressed=true]{background:#fde68a;border-color:#f59e0b;color:#111}
 .icon{display:inline-grid;place-items:center;width:44px;height:44px;border:0;background:none;border-radius:12px;color:var(--mute);flex:none}
 .icon:hover{background:var(--soft);color:var(--ink)}
 .link{border:0;background:none;padding:0;color:var(--tv);text-decoration:underline;font-weight:500;min-height:32px}

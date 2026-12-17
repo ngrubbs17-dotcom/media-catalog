@@ -426,7 +426,7 @@ export async function search(type, q) {
     comic: () => (a.comicVine ? searchComicVine(q).catch(() => searchOpenLibrary(q, "comic")) : searchOpenLibrary(q, "comic")),
   };
   const types = type === "all" ? ["movie", "tv", "game", "book", "vinyl"] : [type];
-  const res = await Promise.all(types.map((t) => jobs[t]().catch(() => [])));
+  const res = await Promise.all(types.map((t) => Promise.resolve().then(jobs[t]).catch(() => [])));
   if (type !== "all") return res[0];
   const out = []; // interleave so each type shows near the top
   for (let i = 0; i < 8; i++) for (const r of res) if (r[i]) out.push(r[i]);
@@ -486,6 +486,18 @@ function cleanTitle(t) {
     .replace(/\b(blu-?ray|dvd|4k|uhd|ultra hd|digital( copy| code)?|widescreen|full ?screen|special edition|collector'?s edition|steelbook|combo pack|sealed|video ?game|playstation ?\d?|ps\d|xbox( one| 360| series [xs]+)?|nintendo( switch)?|switch|wii u?|pc|dvd-rom|region \w+|ntsc|pal|import)\b/gi, " ")
     .replace(/[-–—:,|/]+\s*$/g, "").replace(/\s{2,}/g, " ").trim();
 }
+// Asks the helper which eBay listings carry this barcode, and takes the title most of them agree on.
+async function ebayByBarcode(code) {
+  const r = await fetch(cfg.worker.replace(/\/$/, "") + "/lookup?gtin=" + code, { headers: { Authorization: "Bearer " + cfg.token } });
+  if (!r.ok) return null;
+  const items = (await r.json()).items || [];
+  if (!items.length) return null;
+  const count = new Map();
+  for (const it of items) { const k = cleanTitle(it.title).toLowerCase().split(" ").slice(0, 4).join(" "); count.set(k, (count.get(k) || 0) + 1); }
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const hit = items.find((it) => cleanTitle(it.title).toLowerCase().startsWith(best)) || items[0];
+  return { title: hit.title, category: hit.category, images: hit.image ? [hit.image] : [] };
+}
 export function isIsbn(code) { return /^(97[89]\d{10}|\d{9}[\dX])$/i.test(code); }
 
 export async function lookupBarcode(code) {
@@ -502,8 +514,9 @@ export async function lookupBarcode(code) {
   }
   const rec = await vinylByBarcode(code);
   if (rec) return rec;
-  const d = await get(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, { proxy: true });
-  const p = d?.items?.[0];
+  const d = await get(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, { proxy: true }).catch(() => null);
+  let p = d?.items?.[0];
+  if (!p && cfg.worker && cfg.token) p = await ebayByBarcode(code).catch(() => null); // older items the free database lacks
   if (!p) return null;
   const raw = p.title || "", cat = p.category || "";
   let type = /video game/i.test(cat) || /video game|playstation|xbox|nintendo|\bps[2-5]\b/i.test(raw) ? "game"

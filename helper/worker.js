@@ -1,6 +1,7 @@
 // Catalog helper for Cloudflare Workers (free plan).
 // - POST /sync   keeps your catalog in step between devices (stored in KV)
 // - GET  /proxy  fetches barcode and Comic Vine data that browsers can't reach directly
+// - GET  /lookup what a barcode is, from eBay listings with that barcode (for items the free barcode database lacks)
 // - GET  /price  current eBay asking prices for an item (needs EBAY_CLIENT_ID and EBAY_CLIENT_SECRET)
 // Setup: bind a KV namespace as CATALOG and add a secret named SYNC_TOKEN (your helper password).
 // For prices, also add secrets EBAY_CLIENT_ID and EBAY_CLIENT_SECRET (eBay "Production" keys).
@@ -100,6 +101,21 @@ export default {
       for (const [k, v] of Object.entries(body.settings || {})) if (typeof v === "string" && v) settings[k] = v;
       await env.CATALOG.put("catalog", JSON.stringify({ items, settings }));
       return json({ items, settings }, 200, origin);
+    }
+
+    if (url.pathname === "/lookup" && req.method === "GET") {
+      if (!env.EBAY_CLIENT_ID || !env.EBAY_CLIENT_SECRET) return json({ error: "eBay keys aren't set up on the helper" }, 501, origin);
+      const gtin = (url.searchParams.get("gtin") || "").replace(/\D/g, "");
+      if (gtin.length < 8) return json({ error: "bad barcode" }, 400, origin);
+      try {
+        const p = new URLSearchParams({ gtin, limit: "20" });
+        const r = await fetch("https://api.ebay.com/buy/browse/v1/item_summary/search?" + p, {
+          headers: { Authorization: "Bearer " + (await ebayAuth(env)), "X-EBAY-C-MARKETPLACE-ID": "EBAY_US" },
+        });
+        const d = r.ok ? await r.json() : {};
+        const items = (d.itemSummaries || []).map((x) => ({ title: x.title, category: (x.categories || []).map((c) => c.categoryName).join(" > "), image: x.image?.imageUrl || "" }));
+        return json({ items }, 200, origin);
+      } catch (e) { return json({ error: e.message }, 502, origin); }
     }
 
     if (url.pathname === "/price" && req.method === "GET") {
