@@ -5,10 +5,24 @@ export const TYPES = {
   movie: { label: "Movies", one: "Movie", creator: "Director", formats: ["4K UHD", "Blu-ray", "DVD", "VHS", "Digital"] },
   tv: { label: "TV", one: "TV show", creator: "Creator", formats: ["4K UHD", "Blu-ray", "DVD", "VHS", "Digital"] },
   game: { label: "Games", one: "Game", creator: "Developer", formats: ["Physical", "Digital", "Collector's edition"],
-    platforms: ["PS5", "PS4", "PS3", "PS2", "PS1", "Xbox Series X|S", "Xbox One", "Xbox 360", "Xbox", "Nintendo Switch", "Switch 2", "Wii U", "Wii", "GameCube", "Nintendo 64", "SNES", "NES", "Nintendo DS / 3DS", "Game Boy", "PC", "Other"] },
+    platforms: [] }, // filled from CONSOLES below
   book: { label: "Books", one: "Book", creator: "Author", formats: ["Hardcover", "Paperback", "Ebook", "Audiobook"] },
   comic: { label: "Comics", one: "Comic", creator: "Writer / artist", formats: ["Single issue", "Trade paperback", "Hardcover", "Omnibus", "Manga volume", "Digital"] },
 };
+
+// Consoles, grouped by maker, in the order they're shown.
+export const CONSOLES = [
+  ["Xbox", ["Xbox Series X|S", "Xbox One", "Xbox 360", "Original Xbox"]],
+  ["PlayStation", ["PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStation 2", "PlayStation 1", "PS Vita", "PSP"]],
+  ["Nintendo", ["Switch 2", "Nintendo Switch", "Wii U", "Wii", "GameCube", "Nintendo 64", "Super Nintendo", "NES", "Nintendo 3DS", "Nintendo DS", "Game Boy Advance", "Game Boy / Color"]],
+  ["Sega", ["Dreamcast", "Sega Saturn", "Sega Genesis"]],
+  ["Other", ["PC", "Other"]],
+];
+TYPES.game.platforms = CONSOLES.flatMap(([, l]) => l);
+// Names used by earlier versions, mapped to the new ones.
+const OLD = { PS5: "PlayStation 5", PS4: "PlayStation 4", PS3: "PlayStation 3", PS2: "PlayStation 2", PS1: "PlayStation 1", Xbox: "Original Xbox",
+  "Nintendo DS / 3DS": "Nintendo DS", "Game Boy": "Game Boy / Color", SNES: "Super Nintendo", "Wii / Wii U": "Wii", "Retro / other": "Other" };
+export function migratePlatform(p) { return OLD[p] || p || ""; }
 
 let cfg = {};
 export function setConfig(c) { cfg = c || {}; }
@@ -100,10 +114,13 @@ async function enrichTmdb(it) {
 }
 
 /* ---------- RAWG ---------- */
-const PLAT = [[/playstation 5|\bps5\b/i, "PS5"], [/playstation 4|\bps4\b/i, "PS4"], [/playstation 3|\bps3\b/i, "PS3"], [/playstation 2|\bps2\b/i, "PS2"], [/^playstation$|\bps1\b|psone/i, "PS1"],
-  [/xbox series/i, "Xbox Series X|S"], [/xbox one/i, "Xbox One"], [/xbox 360/i, "Xbox 360"], [/^xbox$/i, "Xbox"], [/switch 2/i, "Switch 2"], [/nintendo switch|\bswitch\b/i, "Nintendo Switch"],
-  [/wii u/i, "Wii U"], [/\bwii\b/i, "Wii"], [/gamecube/i, "GameCube"], [/nintendo 64|\bn64\b/i, "Nintendo 64"], [/\bsnes\b|super nintendo/i, "SNES"], [/^nes$|nintendo entertainment/i, "NES"],
-  [/\b3ds\b|\bds\b/i, "Nintendo DS / 3DS"], [/game boy/i, "Game Boy"], [/\bpc\b|windows/i, "PC"]];
+const PLAT = [[/playstation 5|\bps5\b/i, "PlayStation 5"], [/playstation 4|\bps4\b/i, "PlayStation 4"], [/playstation 3|\bps3\b/i, "PlayStation 3"],
+  [/playstation 2|\bps2\b/i, "PlayStation 2"], [/vita/i, "PS Vita"], [/\bpsp\b/i, "PSP"], [/^playstation$|playstation 1|\bps1\b|psone|\bpsx\b/i, "PlayStation 1"],
+  [/xbox series/i, "Xbox Series X|S"], [/xbox one/i, "Xbox One"], [/xbox 360/i, "Xbox 360"], [/original xbox|\bxbox\b(?!\s*(360|one|series))/i, "Original Xbox"],
+  [/switch 2/i, "Switch 2"], [/nintendo switch|\bswitch\b/i, "Nintendo Switch"], [/wii u/i, "Wii U"], [/\bwii\b/i, "Wii"], [/gamecube/i, "GameCube"],
+  [/nintendo 64|\bn64\b/i, "Nintendo 64"], [/\bsnes\b|super nintendo/i, "Super Nintendo"], [/^nes$|nintendo entertainment/i, "NES"],
+  [/\b3ds\b/i, "Nintendo 3DS"], [/\bds\b/i, "Nintendo DS"], [/game ?boy advance|\bgba\b/i, "Game Boy Advance"], [/game ?boy/i, "Game Boy / Color"],
+  [/dreamcast/i, "Dreamcast"], [/saturn/i, "Sega Saturn"], [/genesis|mega drive/i, "Sega Genesis"], [/\bpc\b|windows|macos|linux/i, "PC"]];
 export function platformOf(s) { for (const [re, p] of PLAT) if (re.test(s || "")) return p; return ""; }
 async function searchRawg(q) {
   const d = await get(`https://api.rawg.io/api/games?key=${enc(cfg.rawg)}&search=${enc(q)}&page_size=8`);

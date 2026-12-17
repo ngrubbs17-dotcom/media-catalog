@@ -45,6 +45,11 @@ select{min-height:40px;border:1px solid var(--line);background:var(--soft);borde
 .chip[aria-selected=true],.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chip[aria-selected=true] span,.chip[aria-pressed=true] span{color:inherit;opacity:.7}
 .chips.small{padding:0 18px 4px}
+.consoles{padding-bottom:10px;align-items:center}
+.consoles select{flex:none;min-height:38px;border-radius:20px}
+.grp{grid-column:1/-1;font-size:18px;font-weight:800;margin:10px 0 -8px;display:flex;align-items:baseline;gap:8px}
+.grp:first-child{margin-top:0}
+.grp span{font-size:14px;font-weight:600;color:var(--mute)}
 
 /* grid */
 .count{color:var(--mute);font-size:14px;margin:14px 0 10px}

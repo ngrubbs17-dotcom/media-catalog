@@ -1,4 +1,4 @@
-import { TYPES, setConfig, available, search, enrich, lookupBarcode, isIsbn } from "./sources.js";
+import { TYPES, CONSOLES, migratePlatform, setConfig, available, search, enrich, lookupBarcode, isIsbn } from "./sources.js";
 import { startCamera, stopCamera, watchBarcodes, barcodeFromFile, frame, readCover } from "./scan.js";
 import { syncNow } from "./sync.js";
 
@@ -17,7 +17,8 @@ const LS = { items: "mc.items", cfg: "mc.cfg", tab: "mc.tab" };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast("Storage is full. Copy a backup from Settings."); } };
 
-let all = load(LS.items, []);        // includes deleted tombstones (for sync)
+let all = load(LS.items, []).map((i) => (i.platform ? { ...i, platform: migratePlatform(i.platform) } : i)); // includes deleted tombstones (for sync)
+let con = load("mc.con", ""); // selected console in Games
 let cfg = load(LS.cfg, {});
 let tab = load(LS.tab, "all");
 setConfig(cfg);
@@ -103,7 +104,7 @@ function addCandidate(c, quiet) {
 /* ---------- main view ---------- */
 function filtered() {
   const q = norm($("q").value), st = $("st").value, so = $("sort").value;
-  let r = live().filter((i) => (tab === "all" || i.type === tab) && (!st || i.status === st));
+  let r = live().filter((i) => (tab === "all" || i.type === tab) && (!st || i.status === st) && (tab !== "game" || !con || (con === "none" ? !i.platform : i.platform === con)));
   if (q) r = r.filter((i) => norm([i.title, i.creator, i.series, i.platform, i.format, i.notes, i.year].join(" ")).includes(q));
   const by = { added: (a, b) => (b.added || 0) - (a.added || 0), title: (a, b) => sortKey(a.title).localeCompare(sortKey(b.title)),
     year: (a, b) => (+b.year || 0) - (+a.year || 0), rating: (a, b) => (b.rating || 0) - (a.rating || 0) };
@@ -118,6 +119,7 @@ function render() {
   const items = live(), owned = (t) => items.filter((i) => (t === "all" || i.type === t) && i.status !== "Wishlist").length;
   $("tabs").innerHTML = [["all", "All"], ...Object.entries(TYPES).map(([k, v]) => [k, v.label])].map(([k, l]) =>
     `<button class="chip" role="tab" type="button" data-k="${k}" aria-selected="${tab === k}">${k !== "all" ? `<i style="background:${color(k)}"></i>` : ""}${l} <span>${owned(k)}</span></button>`).join("");
+  renderConsoles();
   const r = filtered();
   $("count").textContent = items.length ? `${r.length} ${r.length === 1 ? "item" : "items"}` : "";
   if (!items.length) {
@@ -127,8 +129,25 @@ function render() {
     return;
   }
   if (!r.length) { $("grid").innerHTML = `<div class="empty"><h2>Nothing matches</h2><p>Try another search or filter.</p></div>`; return; }
-  $("grid").innerHTML = r.map((i) => `<button class="card" type="button" data-id="${esc(i.id)}" aria-label="${esc(i.title)}">${coverHTML(i)}
-    <span class="t">${esc(i.title)}</span><span class="m">${esc([i.platform || i.format, i.year].filter(Boolean).join(" · ") || TYPES[i.type].one)}${i.rating ? ` <span class="stars">${"★".repeat(i.rating)}</span>` : ""}</span></button>`).join("");
+  const card = (i) => `<button class="card" type="button" data-id="${esc(i.id)}" aria-label="${esc(i.title)}">${coverHTML(i)}
+    <span class="t">${esc(i.title)}</span><span class="m">${esc([i.platform || i.format, i.year].filter(Boolean).join(" · ") || TYPES[i.type].one)}${i.rating ? ` <span class="stars">${"★".repeat(i.rating)}</span>` : ""}</span></button>`;
+  if (tab === "game" && !con) {
+    // Group games under a heading for each console, in console order.
+    const order = [...TYPES.game.platforms, ""];
+    const groups = order.map((p) => [p, r.filter((i) => (i.platform || "") === p)]).filter(([, l]) => l.length);
+    $("grid").innerHTML = groups.map(([p, l]) => `<h2 class="grp">${esc(p || "No console set")} <span>${l.length}</span></h2>${l.map(card).join("")}`).join("");
+  } else $("grid").innerHTML = r.map(card).join("");
+}
+function renderConsoles() {
+  const row = $("consoles");
+  if (tab !== "game") { row.hidden = true; return; }
+  const games = live().filter((i) => i.type === "game");
+  const n = (p) => games.filter((i) => (p === "none" ? !i.platform : i.platform === p)).length;
+  const chip = (k, l, c) => `<button class="chip" type="button" data-c="${esc(k)}" aria-pressed="${con === k}">${esc(l)} <span>${c}</span></button>`;
+  const owned = TYPES.game.platforms.filter((p) => n(p) || p === con);
+  row.hidden = false;
+  row.innerHTML = chip("", "All consoles", games.length) + owned.map((p) => chip(p, p, n(p))).join("") + (n("none") ? chip("none", "No console set", n("none")) : "") +
+    `<select id="conPick" aria-label="Show another console"><option value="">More consoles…</option>${CONSOLES.map(([m, l]) => `<optgroup label="${esc(m)}">${l.filter((p) => !n(p)).map((p) => `<option>${esc(p)}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
 
 /* ---------- item sheet ---------- */
@@ -382,6 +401,9 @@ $("toastAct").addEventListener("click", () => { toastFn?.(); toastFn = null; $("
 
 /* ---------- wiring ---------- */
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (!b) return; tab = b.dataset.k; save(LS.tab, tab); render(); });
+const setCon = (c) => { con = c; save("mc.con", con); render(); };
+$("consoles").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) setCon(b.dataset.c === con ? "" : b.dataset.c); });
+$("consoles").addEventListener("change", (e) => { if (e.target.id === "conPick" && e.target.value) setCon(e.target.value); });
 $("grid").addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]");
   if (a) return a.dataset.act === "scan" ? openScan() : a.dataset.act === "add" ? openAdd() : openSettings();
