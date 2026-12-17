@@ -1,7 +1,9 @@
 // Catalog helper for Cloudflare Workers (free plan).
 // - POST /sync   keeps your catalog in step between devices (stored in KV)
 // - GET  /proxy  fetches barcode and Comic Vine data that browsers can't reach directly
+// - GET  /price  current eBay asking prices for an item (needs EBAY_CLIENT_ID and EBAY_CLIENT_SECRET)
 // Setup: bind a KV namespace as CATALOG and add a secret named SYNC_TOKEN (your helper password).
+// For prices, also add secrets EBAY_CLIENT_ID and EBAY_CLIENT_SECRET (eBay "Production" keys).
 
 const ALLOWED = ["api.upcitemdb.com", "comicvine.gamespot.com", "api.discogs.com"];
 
@@ -14,6 +16,62 @@ const cors = (origin) => ({
 });
 const json = (data, status, origin) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...cors(origin) } });
+
+/* ---------- eBay prices ---------- */
+// eBay US category ids, to keep results to the right kind of item.
+const CATS = { game: "139973", movie: "617", tv: "617", book: "261186", comic: "259104", vinyl: "176985" };
+const JUNK = /\b(lot|bundle|bulk|set of|empty case|case only|manual only|no game|disc only|artwork only|reproduction|repro|custom|poster|t-?shirt|sticker|replacement case|digital code|code only|cover only|insert only)\b/i;
+const STOP = new Set(["the", "a", "an", "of", "and", "for", "to", "in", "on", "with"]);
+let ebayToken = null, ebayExp = 0;
+
+async function ebayAuth(env) {
+  if (ebayToken && Date.now() < ebayExp) return ebayToken;
+  const r = await fetch("https://api.ebay.com/identity/v1/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: "Basic " + btoa(env.EBAY_CLIENT_ID + ":" + env.EBAY_CLIENT_SECRET) },
+    body: "grant_type=client_credentials&scope=" + encodeURIComponent("https://api.ebay.com/oauth/api_scope"),
+  });
+  if (!r.ok) throw new Error("eBay sign-in failed (" + r.status + "). Check EBAY_CLIENT_ID and EBAY_CLIENT_SECRET.");
+  const d = await r.json();
+  ebayToken = d.access_token; ebayExp = Date.now() + (d.expires_in - 120) * 1000;
+  return ebayToken;
+}
+async function ebaySearch(env, q, cat) {
+  const p = new URLSearchParams({ q, limit: "100", filter: "buyingOptions:{FIXED_PRICE|AUCTION},priceCurrency:USD,deliveryCountry:US" });
+  if (cat) p.set("category_ids", cat);
+  const r = await fetch("https://api.ebay.com/buy/browse/v1/item_summary/search?" + p, {
+    headers: { Authorization: "Bearer " + (await ebayAuth(env)), "X-EBAY-C-MARKETPLACE-ID": "EBAY_US" },
+  });
+  if (!r.ok) throw new Error("eBay search failed (" + r.status + ")");
+  return (await r.json()).itemSummaries || [];
+}
+function stats(list) {
+  if (!list.length) return null;
+  const v = list.map((x) => x.p).sort((a, b) => a - b);
+  // Trim the cheapest and priciest 10% so odd listings don't skew the range.
+  const cut = v.length >= 10 ? Math.floor(v.length * 0.1) : 0;
+  const t = v.slice(cut, v.length - cut);
+  const mid = t[Math.floor(t.length / 2)];
+  return { typical: Math.round(mid * 100) / 100, low: t[0], high: t[t.length - 1], count: v.length };
+}
+async function price(env, url) {
+  const q = (url.searchParams.get("q") || "").slice(0, 120), title = url.searchParams.get("title") || q;
+  const type = url.searchParams.get("type") || "";
+  if (!q) return { error: "missing q" };
+  let items = await ebaySearch(env, q, CATS[type]);
+  if (!items.length && CATS[type]) items = await ebaySearch(env, q, "");
+  const words = title.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
+  const rows = items
+    .filter((x) => x.price?.currency === "USD" && !JUNK.test(x.title || ""))
+    .filter((x) => { const t = (x.title || "").toLowerCase(); return words.filter((w) => t.includes(w)).length >= Math.ceil(words.length * 0.75); })
+    .map((x) => ({ p: parseFloat(x.price.value), isNew: /^1[05]00$/.test(String(x.conditionId || "")) || /^new/i.test(x.condition || "") }))
+    .filter((x) => x.p > 0);
+  return {
+    used: stats(rows.filter((x) => !x.isNew)), new: stats(rows.filter((x) => x.isNew)),
+    url: "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + (CATS[type] ? "&_sacat=" + CATS[type] : ""),
+    asOf: new Date().toISOString().slice(0, 10),
+  };
+}
 
 function merge(a, b) {
   const m = new Map();
@@ -42,6 +100,12 @@ export default {
       for (const [k, v] of Object.entries(body.settings || {})) if (typeof v === "string" && v) settings[k] = v;
       await env.CATALOG.put("catalog", JSON.stringify({ items, settings }));
       return json({ items, settings }, 200, origin);
+    }
+
+    if (url.pathname === "/price" && req.method === "GET") {
+      if (!env.EBAY_CLIENT_ID || !env.EBAY_CLIENT_SECRET) return json({ error: "eBay keys aren't set up on the helper" }, 501, origin);
+      try { return json(await price(env, url), 200, origin); }
+      catch (e) { return json({ error: e.message }, 502, origin); }
     }
 
     if (url.pathname === "/proxy" && req.method === "GET") {

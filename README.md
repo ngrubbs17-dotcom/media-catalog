@@ -43,7 +43,17 @@ Without it, your catalog is saved on each device separately; use **Settings → 
 3. **Workers & Pages → Create → Worker**. Name it `catalog-helper`, **Deploy**, then **Edit code**. Replace everything with the contents of `helper/worker.js` and **Deploy**.
 4. In the Worker: **Settings → Bindings → Add → KV namespace**. Variable name `CATALOG`, namespace `catalog`.
 5. **Settings → Variables and Secrets → Add**: type **Secret**, name `SYNC_TOKEN`, value: a password you make up.
-6. In the app's Settings, enter the Worker's address (shown on its page, like `https://catalog-helper.yourname.workers.dev`) and the password. Do this on each device; your keys sync automatically after that.
+6. For prices: add two more secrets the same way, `EBAY_CLIENT_ID` (eBay "App ID") and `EBAY_CLIENT_SECRET` (eBay "Cert ID"). See "eBay prices" below.
+7. In the app's Settings, enter the Worker's address (shown on its page, like `https://catalog-helper.yourname.workers.dev`) and the password. Do this on each device; your keys sync automatically after that.
+
+### 4. eBay prices (free, needs the helper)
+1. Register at developer.ebay.com (approval can take up to a business day).
+2. Go to **Application Keysets**, name the app `media-catalog`, and **Create a keyset** under **Production**.
+3. eBay asks about **Marketplace account deletion notifications**. Choose the exemption: this app doesn't store eBay user data.
+4. Copy the **App ID (Client ID)** and **Cert ID (Client Secret)** into the helper's secrets (step 3.6).
+5. In the app: Settings → **Test keys**, then **Update all prices**.
+
+Prices are typical current asking prices from eBay listings (not sold prices), with the low–high range and number of listings.
 
 ## Changing the app
 Edit any file on github.com (open the file → pencil icon → **Commit changes**). The website updates about a minute later. If you don't see the change, close and reopen the app.
@@ -51,6 +61,6 @@ Edit any file on github.com (open the file → pencil icon → **Commit changes*
 ## Limits worth knowing
 - Barcode lookups for movies and games use UPCitemdb's free tier, about 100 a day. Books (ISBNs) have no daily limit.
 - Game art comes from RAWG and is usually a screenshot, not the box art. Use **Edit → Use my own photo** for a box picture.
-- Market value and manuals are links to PriceCharting, eBay sold listings and archive.org searches. Free sources don't give exact prices.
+- Prices are current eBay asking prices (with the helper set up), not completed sales. Manuals are links to archive.org searches.
 - IMDb's own trivia isn't available for free, so the app links to it. Did you know? facts come from Wikipedia and Wikidata, and are fuller for well-known titles.
 - Cover-text reading works best on large, plain titles in good light. Stylized logos are hard; use the barcode or search instead.

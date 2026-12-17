@@ -123,7 +123,8 @@ function render() {
     `<button class="chip" role="tab" type="button" data-k="${k}" aria-selected="${tab === k}">${k !== "all" ? `<i style="background:${color(k)}"></i>` : ""}${l} <span>${owned(k)}</span></button>`).join("");
   renderConsoles();
   const r = filtered();
-  $("count").textContent = items.length ? `${r.length} ${r.length === 1 ? "item" : "items"}` : "";
+  const total = r.reduce((s, i) => s + (i.status === "Wishlist" ? 0 : valueOf(i)), 0), priced = r.filter((i) => valueOf(i) && i.status !== "Wishlist").length;
+  $("count").textContent = items.length ? `${r.length} ${r.length === 1 ? "item" : "items"}${total ? ` · worth about ${usd(total)} (${priced} priced, eBay)` : ""}` : "";
   if (!items.length) {
     $("grid").innerHTML = `<div class="empty"><h2>Start your catalog</h2><p>Scan a barcode or search by title, and covers and details fill in automatically.</p>
       <div class="row"><button class="btn pri" type="button" data-act="scan">Scan a barcode</button><button class="btn" type="button" data-act="add">Search by title</button></div>
@@ -132,7 +133,7 @@ function render() {
   }
   if (!r.length) { $("grid").innerHTML = `<div class="empty"><h2>Nothing matches</h2><p>Try another search or filter.</p></div>`; return; }
   const card = (i) => `<button class="card" type="button" data-id="${esc(i.id)}" aria-label="${esc(i.title)}">${coverHTML(i)}
-    <span class="t">${esc(i.title)}</span><span class="m">${esc([i.platform || i.format, i.year].filter(Boolean).join(" · ") || TYPES[i.type].one)}${i.rating ? ` <span class="stars">${"★".repeat(i.rating)}</span>` : ""}</span></button>`;
+    <span class="t">${esc(i.title)}</span><span class="m">${esc([i.platform || i.format, i.year].filter(Boolean).join(" · ") || TYPES[i.type].one)}${valueOf(i) ? ` · <b>${usd(valueOf(i))}</b>` : ""}${i.rating ? ` <span class="stars">${"★".repeat(i.rating)}</span>` : ""}</span></button>`;
   if (tab === "game" && !con) {
     // Group games under a heading for each console, in console order.
     const order = [...TYPES.game.platforms, ""];
@@ -152,6 +153,16 @@ function renderConsoles() {
     `<select id="conPick" aria-label="Show another console"><option value="">More consoles…</option>${CONSOLES.map(([m, l]) => `<optgroup label="${esc(m)}">${l.filter((p) => !n(p)).map((p) => `<option>${esc(p)}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
 
+/* ---------- prices ---------- */
+const usd = (n) => "$" + (n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toFixed(2));
+function priceHTML(p) {
+  if (!p || (!p.used && !p.new)) return "";
+  const box = (label, s) => s ? `<div class="pbox"><small>${label}</small><b>${usd(s.typical)}</b><span>${usd(s.low)}–${usd(s.high)} · ${s.count} listing${s.count === 1 ? "" : "s"}</span></div>` : "";
+  return `<div class="price">${box("Used", p.used)}${box("New / sealed", p.new)}
+    <p>Typical current asking price on eBay${p.asOf ? ", " + esc(new Date(p.asOf + "T12:00").toLocaleDateString()) : ""}.${linkOk(p.url) ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">See listings ↗</a>` : ""}</p></div>`;
+}
+const valueOf = (i) => { const p = i.info?.price; const s = (/^(New|Sealed)/i.test(i.notes || "") ? p?.new : null) || p?.used || p?.new; return s?.typical || 0; };
+
 /* ---------- item sheet ---------- */
 let openId = null;
 function openItem(id) { openId = id; renderOpenItem(true); $("itemDlg").open || $("itemDlg").showModal(); $("itemDlg").scrollTop = 0; }
@@ -168,6 +179,7 @@ function renderOpenItem(force) {
     <div class="it-top">${coverHTML(it)}<div><h2 id="itTitle">${esc(it.title)}</h2>
       <div class="it-meta">${esc([it.creator, it.year, it.platform, it.format].filter(Boolean).join(" · "))}</div>
       ${d.awards ? `<p class="it-meta">${esc(d.awards)}</p>` : ""}</div></div>
+    ${priceHTML(d.price)}
     ${facts ? `<div class="facts">${facts}</div>` : ""}
     ${d.summary ? `<div class="it-sec"><h3>About</h3><p class="about">${esc(d.summary)}</p></div>` : ""}
     ${d.dyk?.length || d.behind ? `<div class="it-sec dyk"><h3>Did you know?</h3>${d.dyk?.length ? `<ul>${d.dyk.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -367,13 +379,18 @@ $("testBtn").addEventListener("click", async () => {
   const res = await testKeys(c);
   $("testOut").innerHTML = res.map(([n, ok, msg]) => `<li class="${ok ? "ok" : ok === false ? "bad" : "skip"}"><b>${ok ? "✓" : ok === false ? "✕" : "–"} ${esc(n)}</b> ${esc(msg)}</li>`).join("");
 });
+$("priceAll").addEventListener("click", () => {
+  if (!cfg.worker || !cfg.token) return toast("Set up the helper first, then Save");
+  const l = live(); l.forEach((i) => queueEnrich(i.id));
+  toast(`Updating ${l.length} item${l.length === 1 ? "" : "s"}. This runs in the background.`);
+});
 $("setForm").addEventListener("submit", (e) => {
   e.preventDefault();
   for (const [id, k] of Object.entries(KEYS)) cfg[k] = $(id).value.trim();
   if (cfg.worker && !/^https:\/\//.test(cfg.worker)) cfg.worker = "https://" + cfg.worker.replace(/^\w+:\/\//, "");
   save(LS.cfg, cfg); setConfig(cfg); render();
   toast("Settings saved");
-  if (cfg.worker && cfg.token) doSync();
+  if (cfg.worker && cfg.token) { doSync(); live().filter((i) => !i.info?.price).forEach((i) => queueEnrich(i.id)); }
 });
 function backupText() { return JSON.stringify(live().map(({ updated, ...r }) => r)); }
 $("bkCopy").addEventListener("click", async () => {

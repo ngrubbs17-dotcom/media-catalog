@@ -401,6 +401,16 @@ export async function testKeys(c) {
       (d) => { if (!d.results) throw new Error("Unexpected answer"); return `Works: found "${d.results[0]?.name || "a game"}"`; })),
     t("Discogs", k(c.discogs), () => check(`https://api.discogs.com/database/search?q=rumours&type=release&per_page=1&token=${enc(k(c.discogs))}`, {},
       (d) => { if (!d.results) throw new Error("Unexpected answer"); return `Works: found "${d.results[0]?.title || "a record"}"`; })),
+    (async () => {
+      if (!c.worker || !c.token) return ["eBay prices", null, "Needs the helper address and password"];
+      try {
+        const d = await ebayPrice({ type: "game", title: "Halo 3", platform: "Xbox 360" }, c);
+        const u = d.used || d.new;
+        return ["eBay prices", true, u ? `Works: Halo 3 (Xbox 360) is about $${u.typical.toFixed(2)}` : "Works, but no listings matched the test game"];
+      } catch (e) {
+        return ["eBay prices", false, /401|password/i.test(e.message) ? "Helper password doesn't match SYNC_TOKEN" : e.message];
+      }
+    })(),
     t("Comic Vine", k(c.cv), async () => { if (!c.worker) throw new Error("Needs the sync helper first (optional)"); return "Saved; it's checked through the helper when you search comics"; }),
   ]);
 }
@@ -421,6 +431,19 @@ export async function search(type, q) {
   const out = []; // interleave so each type shows near the top
   for (let i = 0; i < 8; i++) for (const r of res) if (r[i]) out.push(r[i]);
   return out;
+}
+
+/* ---------- eBay prices (through the helper) ---------- */
+export async function ebayPrice(it, c = cfg) {
+  if (!c.worker || !c.token) return null;
+  const fmt = it.type === "movie" || it.type === "tv" ? (/blu|4k/i.test(it.format || "") ? (it.format === "4K UHD" ? "4K" : "Blu-ray") : "DVD") : "";
+  const extra = { game: it.platform, movie: fmt, tv: fmt, book: (it.creator || "").split(",")[0], comic: "", vinyl: `${it.creator || ""} vinyl` }[it.type] || "";
+  const q = it.type === "vinyl" ? `${it.creator || ""} ${it.title} vinyl` : `${it.title} ${extra || ""}`;
+  const p = new URLSearchParams({ q: q.replace(/\s+/g, " ").trim(), title: it.title, type: it.type });
+  const r = await fetch(c.worker.replace(/\/$/, "") + "/price?" + p, { headers: { Authorization: "Bearer " + c.token } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "price " + r.status);
+  return d;
 }
 
 export async function enrich(it) {
@@ -446,6 +469,10 @@ export async function enrich(it) {
     r.info.links.push(["Market value", `https://www.ebay.com/sch/i.html?_nkw=${enc(q)}&LH_Sold=1&LH_Complete=1`]);
   }
   if (it.type === "comic") r.info.links.push(["Market value", `https://www.ebay.com/sch/i.html?_nkw=${enc(it.title)}&LH_Sold=1&LH_Complete=1`]);
+  if (cfg.worker && cfg.token) {
+    const pr = await ebayPrice({ ...it, format: it.format || r.format, creator: it.creator || r.creator }).catch(() => null);
+    if (pr && (pr.used || pr.new)) { r.info.price = pr; r.info.sources.push("eBay"); }
+  }
   r.info.facts = (r.info.facts || []).filter(([k, v]) => k && v !== undefined && v !== null && String(v).trim());
   r.info.checked = Date.now();
   return r;

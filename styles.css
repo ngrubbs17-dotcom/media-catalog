@@ -178,6 +178,15 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .testout li{padding:8px 10px;border-radius:10px;background:var(--soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .testout .ok b{color:#15803d}.testout .bad b{color:var(--acc)}.testout .skip{color:var(--mute)}
 
+.price{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:4px 18px 6px}
+.pbox{border:2px solid var(--ink);border-radius:12px;padding:8px 12px}
+.pbox small{display:block;font-size:12px;color:var(--mute);font-weight:600}
+.pbox b{font-size:24px;font-weight:800;display:block;line-height:1.2}
+.pbox span{font-size:13px;color:var(--mute)}
+.price p{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
+.price a{color:var(--tv)}
+.card .m b{color:var(--ink);font-weight:700}
+
 /* toast */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:flex;gap:14px;align-items:center;font-size:15px;z-index:50;max-width:calc(100vw - 32px)}
 .toast[hidden]{display:none}
