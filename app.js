@@ -1,4 +1,4 @@
-import { TYPES, CONSOLES, migratePlatform, setConfig, available, search, enrich, lookupBarcode, isIsbn } from "./sources.js";
+import { TYPES, CONSOLES, migratePlatform, setConfig, available, search, testKeys, enrich, lookupBarcode, isIsbn } from "./sources.js";
 import { startCamera, stopCamera, watchBarcodes, barcodeFromFile, frame, readCover } from "./scan.js";
 import { syncNow } from "./sync.js";
 
@@ -361,6 +361,12 @@ function openSettings() {
   $("bk").value = "";
   $("setDlg").showModal();
 }
+$("testBtn").addEventListener("click", async () => {
+  const c = {}; for (const [id, k] of Object.entries(KEYS)) c[k] = $(id).value.trim();
+  $("testOut").innerHTML = `<li><span class="spin"></span> Checking each key…</li>`;
+  const res = await testKeys(c);
+  $("testOut").innerHTML = res.map(([n, ok, msg]) => `<li class="${ok ? "ok" : ok === false ? "bad" : "skip"}"><b>${ok ? "✓" : ok === false ? "✕" : "–"} ${esc(n)}</b> ${esc(msg)}</li>`).join("");
+});
 $("setForm").addEventListener("submit", (e) => {
   e.preventDefault();
   for (const [id, k] of Object.entries(KEYS)) cfg[k] = $(id).value.trim();

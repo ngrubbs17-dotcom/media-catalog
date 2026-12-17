@@ -102,6 +102,8 @@
     <h3 class="full">Sync helper <small>optional, keeps your phone and Chromebook in step</small></h3>
     <label class="full">Helper address<input id="kWorker" placeholder="https://catalog-helper.yourname.workers.dev" autocomplete="off" spellcheck="false"></label>
     <label class="full">Helper password<input id="kToken" type="password" autocomplete="off"></label>
+    <div class="full row"><button class="btn" type="button" id="testBtn">Test keys</button><span class="hint">Checks each key with a quick search.</span></div>
+    <ul class="full testout" id="testOut" aria-live="polite"></ul>
     <div class="full row end"><span class="hint" id="syncState"></span><span class="sp"></span><button class="btn pri" type="submit">Save</button></div>
     <h3 class="full">Backup</h3>
     <p class="full hint">Copy this text somewhere safe. Paste a backup here, including one from the old Claude version, and choose Import. Matching items are updated; nothing is removed.</p>

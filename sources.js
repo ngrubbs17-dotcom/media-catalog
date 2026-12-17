@@ -376,6 +376,35 @@ function pick(list, it) {
   return list.find((r) => norm(r.title) === n && (!it.year || !r.year || r.year === it.year)) || list.find((r) => norm(r.title) === n) || list[0];
 }
 
+// Checks each key with one small request. Returns [[name, ok|false|null(not set), message]].
+export async function testKeys(c) {
+  const t = async (name, key, fn) => {
+    if (!key) return [name, null, "Not added"];
+    try { const msg = await fn(); return [name, true, msg]; }
+    catch (e) { return [name, false, e.message || "Didn't work"]; }
+  };
+  const check = async (url, opts, ok) => {
+    let r;
+    try { r = await fetch(url, opts); } catch { throw new Error("Couldn't reach the site. Check your connection."); }
+    if (r.status === 401 || r.status === 403) throw new Error("Key was refused. Check it's copied exactly, with no spaces.");
+    if (!r.ok) throw new Error(`The site answered with an error (${r.status}). Try again later.`);
+    return ok(await r.json());
+  };
+  const k = (s) => (s || "").trim();
+  const tm = k(c.tmdb), bearer = tm.length > 60;
+  return Promise.all([
+    t("TMDB", tm, () => check(`https://api.themoviedb.org/3/movie/603?${bearer ? "" : "api_key=" + enc(tm)}`, { headers: bearer ? { Authorization: "Bearer " + tm } : {} },
+      (d) => { if (!d.title) throw new Error("Unexpected answer"); return `Works: found "${d.title}"`; })),
+    t("OMDb", k(c.omdb), () => check(`https://www.omdbapi.com/?apikey=${enc(k(c.omdb))}&i=tt0133093`, {},
+      (d) => { if (d.Response === "False") throw new Error(/activate/i.test(d.Error || "") ? "Not activated yet. Tap the link in OMDb's email." : d.Error || "Key was refused"); return `Works: IMDb ${d.imdbRating} for "${d.Title}"`; })),
+    t("RAWG", k(c.rawg), () => check(`https://api.rawg.io/api/games?key=${enc(k(c.rawg))}&search=halo%203&page_size=1`, {},
+      (d) => { if (!d.results) throw new Error("Unexpected answer"); return `Works: found "${d.results[0]?.name || "a game"}"`; })),
+    t("Discogs", k(c.discogs), () => check(`https://api.discogs.com/database/search?q=rumours&type=release&per_page=1&token=${enc(k(c.discogs))}`, {},
+      (d) => { if (!d.results) throw new Error("Unexpected answer"); return `Works: found "${d.results[0]?.title || "a record"}"`; })),
+    t("Comic Vine", k(c.cv), async () => { if (!c.worker) throw new Error("Needs the sync helper first (optional)"); return "Saved; it's checked through the helper when you search comics"; }),
+  ]);
+}
+
 export async function search(type, q) {
   const a = available();
   const jobs = {

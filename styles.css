@@ -173,6 +173,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   .it-top h2{font-size:20px}
 }
 
+.testout{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.testout:empty{display:none}
+.testout li{padding:8px 10px;border-radius:10px;background:var(--soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.testout .ok b{color:#15803d}.testout .bad b{color:var(--acc)}.testout .skip{color:var(--mute)}
+
 /* toast */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:flex;gap:14px;align-items:center;font-size:15px;z-index:50;max-width:calc(100vw - 32px)}
 .toast[hidden]{display:none}
