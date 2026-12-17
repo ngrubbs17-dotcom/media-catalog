@@ -1,0 +1,53 @@
+# Media catalog
+
+Keep track of the movies, TV shows, video games, books and comics you own.
+Scan barcodes with your phone's camera, or search by title, and covers and details fill in by themselves.
+Everything is free to run.
+
+## What's in here
+
+| File | What it does |
+|---|---|
+| `index.html`, `styles.css` | The page and its look |
+| `app.js` | The catalog: adding, browsing, editing, backup |
+| `sources.js` | Looks things up in the free databases |
+| `scan.js` | Camera, barcode reading, and reading cover text |
+| `sync.js`, `helper/worker.js` | Optional sync between your devices |
+| `backup/` | The earlier version made inside Claude, and the items saved in it |
+
+## Setup
+
+### 1. Turn on the website (GitHub Pages)
+1. In this repository on github.com, open **Settings → Pages**.
+2. Under **Branch**, choose `main` and `/ (root)`, then **Save**.
+3. After about a minute, your address appears at the top of that page, like `https://yourname.github.io/media-catalog/`.
+4. Open it on your phone in Chrome. Then use the **⋮** menu → **Add to Home screen** (or **Install app**) so it opens like an app.
+
+### 2. Get your free keys (about 5 minutes each)
+Books work without any key. Paste each key into the app's **Settings** (gear icon).
+
+| Key | For | Where |
+|---|---|---|
+| TMDB | Movies and TV: posters, cast, ratings | themoviedb.org → sign up → Settings → API → request a key (choose "Developer", personal use) |
+| OMDb | IMDb and Rotten Tomatoes ratings | omdbapi.com → API Key → Free (1,000 lookups a day) |
+| RAWG | Video games: art, developer, scores | rawg.io/apidocs → Get API key |
+| Comic Vine | Comics | comicvine.gamespot.com/api → sign in → get key (needs the helper in step 3) |
+
+### 3. Optional: the helper (sync between devices, and better barcode lookups)
+Without it, your catalog is saved on each device separately; use **Settings → Copy backup / Import** to move it.
+
+1. Make a free account at **dash.cloudflare.com**.
+2. **Storage & Databases → KV → Create** a namespace named `catalog`.
+3. **Workers & Pages → Create → Worker**. Name it `catalog-helper`, **Deploy**, then **Edit code**. Replace everything with the contents of `helper/worker.js` and **Deploy**.
+4. In the Worker: **Settings → Bindings → Add → KV namespace**. Variable name `CATALOG`, namespace `catalog`.
+5. **Settings → Variables and Secrets → Add**: type **Secret**, name `SYNC_TOKEN`, value: a password you make up.
+6. In the app's Settings, enter the Worker's address (shown on its page, like `https://catalog-helper.yourname.workers.dev`) and the password. Do this on each device; your keys sync automatically after that.
+
+## Changing the app
+Edit any file on github.com (open the file → pencil icon → **Commit changes**). The website updates about a minute later. If you don't see the change, close and reopen the app.
+
+## Limits worth knowing
+- Barcode lookups for movies and games use UPCitemdb's free tier, about 100 a day. Books (ISBNs) have no daily limit.
+- Game art comes from RAWG and is usually a screenshot, not the box art. Use **Edit → Use my own photo** for a box picture.
+- Market value and manuals are links to PriceCharting, eBay sold listings and archive.org searches. Free sources don't give exact prices.
+- Cover-text reading works best on large, plain titles in good light. Stylized logos are hard; use the barcode or search instead.

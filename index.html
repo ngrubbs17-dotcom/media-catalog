@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Media catalog</title>
+<meta name="description" content="Track the movies, TV shows, video games, books and comics you own. Scan barcodes to add them.">
+<meta name="theme-color" content="#111214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap bar-in">
+    <h1>Catalog</h1>
+    <input id="q" type="search" placeholder="Search your catalog" aria-label="Search your catalog" autocomplete="off">
+    <button class="btn pri" id="scanBtn" type="button">Scan</button>
+    <button class="btn" id="addBtn" type="button">Add</button>
+    <button class="icon" id="setBtn" type="button" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm7.4-2.5.1-1-.1-1 2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11l-.1 1 .1 1-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5-2.1-1.6Z"/></svg>
+    </button>
+  </div>
+  <div class="wrap filters">
+    <div class="chips" id="tabs" role="tablist" aria-label="Media type"></div>
+    <div class="sel">
+      <select id="st" aria-label="Filter by status"><option value="">Any status</option><option>Not started</option><option>In progress</option><option>Finished</option><option>Wishlist</option></select>
+      <select id="sort" aria-label="Sort"><option value="added">Newest</option><option value="title">A–Z</option><option value="year">Year</option><option value="rating">Rating</option></select>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="count" id="count"></p>
+  <div class="grid" id="grid"></div>
+</main>
+
+<!-- Item detail -->
+<dialog id="itemDlg" class="sheet" aria-labelledby="itTitle"><div id="itemBody"></div></dialog>
+
+<!-- Scan -->
+<dialog id="scanDlg" class="sheet" aria-labelledby="scTitle">
+  <div class="sh-head"><h2 id="scTitle">Scan</h2><button class="icon x" type="button" data-close aria-label="Close">×</button></div>
+  <div class="seg" role="tablist" aria-label="Scan mode">
+    <button type="button" role="tab" data-mode="barcode" aria-selected="true">Barcode</button>
+    <button type="button" role="tab" data-mode="cover" aria-selected="false">Cover text</button>
+  </div>
+  <div class="cam"><video id="video" playsinline muted></video><div class="aim" id="aim"></div><p class="cam-msg" id="camMsg">Starting camera…</p></div>
+  <p class="hint" id="scanHint">Point at the barcode on the back. Items are added as they're scanned. Keep going.</p>
+  <div class="row">
+    <button class="btn pri" id="snapBtn" type="button" hidden>Read cover</button>
+    <label class="btn">Use a photo<input type="file" id="scanFile" accept="image/*" hidden></label>
+    <form id="codeForm" class="code"><input id="codeIn" inputmode="numeric" placeholder="Or type a barcode / ISBN" aria-label="Barcode or ISBN" autocomplete="off"><button class="btn" type="submit">Look up</button></form>
+  </div>
+  <ul class="log" id="scanLog" aria-live="polite"></ul>
+</dialog>
+
+<!-- Add by search -->
+<dialog id="addDlg" class="sheet" aria-labelledby="adTitle">
+  <div class="sh-head"><h2 id="adTitle">Add an item</h2><button class="icon x" type="button" data-close aria-label="Close">×</button></div>
+  <form id="addForm" class="addf">
+    <input id="addQ" type="search" placeholder="Title, author, or ISBN" aria-label="Search online" autocomplete="off">
+    <button class="btn pri" type="submit">Search</button>
+  </form>
+  <div class="chips small" id="addTypes" role="group" aria-label="Type to search"></div>
+  <p class="hint" id="addMsg">Tap a result to add it. It goes in the right section by itself.</p>
+  <ul class="results" id="results"></ul>
+  <p class="hint"><button class="link" type="button" id="manualBtn">Can't find it? Add it by hand</button></p>
+</dialog>
+
+<!-- Edit -->
+<dialog id="editDlg" class="sheet" aria-labelledby="edTitle">
+  <div class="sh-head"><h2 id="edTitle">Edit</h2><button class="icon x" type="button" data-close aria-label="Close">×</button></div>
+  <form id="editForm" class="form">
+    <label class="full">Type<select id="eType"></select></label>
+    <label class="full">Title<input id="eTitle" required autocomplete="off"></label>
+    <label><span id="eCreatorL">Creator</span><input id="eCreator" autocomplete="off"></label>
+    <label>Year<input id="eYear" inputmode="numeric" autocomplete="off"></label>
+    <label id="ePlatW">Platform<select id="ePlat"></select></label>
+    <label>Format<select id="eFmt"></select></label>
+    <label class="full">Series / volume<input id="eSeries" autocomplete="off"></label>
+    <label class="full">Cover picture link<input id="eCover" placeholder="https://…" autocomplete="off"></label>
+    <div class="full row"><label class="btn">Use my own photo<input type="file" id="eCoverFile" accept="image/*" hidden></label></div>
+    <div class="full row end"><button class="btn danger" type="button" id="eDel">Delete</button><span class="sp"></span><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Settings -->
+<dialog id="setDlg" class="sheet" aria-labelledby="seTitle">
+  <div class="sh-head"><h2 id="seTitle">Settings</h2><button class="icon x" type="button" data-close aria-label="Close">×</button></div>
+  <form id="setForm" class="form">
+    <p class="full hint">Free keys turn on covers and details. Books work without any key. The setup guide explains where to get each one.</p>
+    <label class="full">TMDB key <small>movies and TV: posters, cast, ratings</small><input id="kTmdb" autocomplete="off" spellcheck="false"></label>
+    <label class="full">OMDb key <small>IMDb and Rotten Tomatoes ratings</small><input id="kOmdb" autocomplete="off" spellcheck="false"></label>
+    <label class="full">RAWG key <small>video games: art, developer, scores</small><input id="kRawg" autocomplete="off" spellcheck="false"></label>
+    <label class="full">Comic Vine key <small>comics (needs the helper below)</small><input id="kCv" autocomplete="off" spellcheck="false"></label>
+    <h3 class="full">Sync helper <small>optional, keeps your phone and Chromebook in step</small></h3>
+    <label class="full">Helper address<input id="kWorker" placeholder="https://catalog-helper.yourname.workers.dev" autocomplete="off" spellcheck="false"></label>
+    <label class="full">Helper password<input id="kToken" type="password" autocomplete="off"></label>
+    <div class="full row end"><span class="hint" id="syncState"></span><span class="sp"></span><button class="btn pri" type="submit">Save</button></div>
+    <h3 class="full">Backup</h3>
+    <p class="full hint">Copy this text somewhere safe. Paste a backup here, including one from the old Claude version, and choose Import. Matching items are updated; nothing is removed.</p>
+    <textarea class="full" id="bk" aria-label="Backup text"></textarea>
+    <div class="full row"><button class="btn" type="button" id="bkCopy">Copy backup</button><button class="btn" type="button" id="bkImp">Import</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="toastAct"></button></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

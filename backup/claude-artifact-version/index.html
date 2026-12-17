@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Media catalog</title>
+<meta name="claude:search" content="A personal media catalog for tracking owned movies, TV shows, video games, books and comics. Add, edit, search, sort and filter items by type, format, platform and status, with ratings and notes. Snap or upload a photo of covers or spines and Claude identifies each item, files it under the right type, and looks up details online such as ratings, cast, trivia, reviews, manuals and market value. Search by photo shows whether you already own what is in a picture. Looks like a colorful shelf of generated cover tiles under a bold red header, similar to a home library or collection tracker app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121214);--ink:light-dark(#141416,#f1f1f3);--mute:light-dark(#5d5d66,#a3a3ad);--line:light-dark(#e3e3e8,#2c2c33);--card:light-dark(#f5f5f7,#1c1c20);--red:#d62839;--redInk:#fff;
+--movie:#d62839;--tv:#2563eb;--game:#7c3aed;--book:#ea7a12;--comic:#e6b800}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Archivo Black",Inter,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--tv);outline-offset:2px}
+header{background:var(--red);color:var(--redInk)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;padding:28px 0 18px}
+h1{font-size:clamp(32px,6vw,52px)}
+.sub{margin:6px 0 0;opacity:.9}
+.add{background:#fff;color:#141416;border:0;border-radius:10px;padding:0 20px;min-height:48px;font-weight:700;font-size:16px}
+.add:hover{background:#ffe9ec}
+.hbtns{display:flex;flex-wrap:wrap;gap:10px}
+.add.ghost{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}
+.add.ghost:hover{background:rgba(255,255,255,.12)}
+#scanLog{display:flex;flex-direction:column;gap:8px;padding:6px 0 10px}
+#scanLog:empty{display:none}
+.sl{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:15px}
+.sl img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none}
+.sl .tx{flex:1}
+.sl .tx small{display:block;color:var(--mute);font-size:13px}
+.sl .ok{color:var(--tv);font-weight:600}
+.sl .dismiss{background:none;border:0;font-size:22px;width:44px;height:44px;color:var(--mute);flex:none}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--red);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chips button{border:0;border-radius:16px;padding:4px 10px;font-size:13px;font-weight:600;color:#fff;min-height:32px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:0}
+.tab{flex:none;background:transparent;border:0;color:#fff;padding:10px 14px 12px;border-radius:10px 10px 0 0;font-weight:600;min-height:44px;display:flex;gap:8px;align-items:center}
+.tab span{background:rgba(255,255,255,.22);border-radius:20px;padding:0 8px;font-size:13px}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.tab[aria-selected=true] span{background:var(--card)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;padding:18px 0 8px;align-items:center}
+.tools input,.tools select,.f input,.f select,.f textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px}
+#q{flex:1 1 240px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--mute);font-size:14px;padding:4px 0 14px}
+.stats b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px;padding-bottom:48px}
+.item{background:none;border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:8px}
+.cover{aspect-ratio:2/3;border-radius:8px;padding:14px 12px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;position:relative;overflow:hidden;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.item[data-t=game] .cover{aspect-ratio:3/4}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.18),transparent 45%,rgba(0,0,0,.28))}
+.cover .ct{font-family:"Archivo Black",sans-serif;font-size:19px;line-height:1.1;overflow-wrap:break-word;position:relative;z-index:1;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cover .cb{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;font-size:13px;font-weight:600}
+.badge{background:rgba(0,0,0,.35);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.item:hover .cover{transform:translateY(-3px)}
+.cover{transition:transform .15s}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}.item:hover .cover{transform:none}}
+.meta{font-size:14px;line-height:1.35}
+.meta b{display:block;font-weight:600}
+.meta small{color:var(--mute);font-size:13px}
+.stars{color:var(--book);letter-spacing:1px}
+.empty{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--mute)}
+.empty h2{color:var(--ink);font-size:28px;margin-bottom:8px}
+.note{font-size:13px;color:var(--mute);padding-bottom:24px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog{max-height:92vh;overflow:auto;width:min(640px,94vw)}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover.has .ct{visibility:hidden}
+.cover.has::after{background:linear-gradient(transparent 60%,rgba(0,0,0,.55))}
+#det{padding:18px 20px 4px;border-bottom:1px solid var(--line)}
+#det:empty{display:none}
+.dtop{display:flex;gap:16px;align-items:flex-start}
+.dtop .pic{width:110px;flex:none;aspect-ratio:2/3;border-radius:8px;overflow:hidden;position:relative}
+.dtop .pic img{width:100%;height:100%;object-fit:cover}
+.dsum{font-size:15px;margin:0 0 8px}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:14px 0}
+.fact{background:var(--card);border-radius:10px;padding:8px 10px}
+.fact small{display:block;color:var(--mute);font-size:13px}
+.fact b{font-size:17px}
+.dsec{margin:12px 0}
+.dsec h3{font-size:15px;margin:0 0 4px}
+.dsec ul{margin:0;padding-left:20px;font-size:15px}
+.dsec a,.srcs a{color:var(--tv)}
+.srcs{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 0}
+.dbtns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px;align-items:center}
+.dbtns .note{padding:0}
+.coverRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dh{padding:18px 20px;color:#fff;display:flex;justify-content:space-between;align-items:center}
+.dh h2{font-size:24px}
+.x{background:transparent;border:0;color:#fff;font-size:26px;width:44px;height:44px}
+form.f{padding:18px 20px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.f label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.f .full{grid-column:1/-1}
+.f textarea{min-height:80px;resize:vertical}
+.types{display:flex;flex-wrap:wrap;gap:6px}
+.types button{border:2px solid var(--line);background:var(--card);border-radius:20px;padding:6px 12px;min-height:40px;font-weight:600;font-size:14px}
+.types button[aria-pressed=true]{color:#fff;border-color:transparent}
+.rate{display:flex;gap:2px}
+.rate button{background:none;border:0;font-size:26px;width:40px;height:44px;color:var(--line);padding:0}
+.rate button.on{color:var(--book)}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:6px}
+.btn{border:0;border-radius:10px;min-height:44px;padding:0 18px;font-weight:700;background:var(--card);border:1px solid var(--line)}
+.btn.pri{background:var(--red);color:#fff;border-color:var(--red)}
+.btn.del{margin-right:auto;color:var(--red)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:flex;gap:14px;align-items:center;font-size:15px;z-index:9}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:36px}
+.toast[hidden]{display:none}
+details{border-top:1px solid var(--line);padding:16px 0}
+summary{cursor:pointer;font-weight:600}
+details textarea{width:100%;min-height:120px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+@media(max-width:600px){.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}.cover .ct{font-size:16px}form.f{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div><h1>Media catalog</h1><p class="sub" id="sub">Everything you own, on one shelf.</p></div>
+   <div class="hbtns"><button class="add scan" id="scanBtn" type="button" hidden>Scan with camera</button><button class="add ghost" id="upBtn" type="button" hidden>Upload photos</button><button class="add ghost" id="addBtn" type="button">+ Type it in</button></div>
+   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+   <input type="file" id="up" accept="image/*" multiple hidden>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Media type"></nav>
+ </div>
+</header>
+<main class="wrap">
+ <div class="tools">
+  <input id="q" type="search" placeholder="Search titles, creators, series, notes" aria-label="Search">
+  <button class="btn" type="button" id="psBtn" hidden>Search by photo</button><input type="file" id="psFile" accept="image/*" hidden>
+  <select id="fmt" aria-label="Filter by format or platform"><option value="">All formats</option></select>
+  <select id="st" aria-label="Filter by status"><option value="">Any status</option><option>Not started</option><option>In progress</option><option>Finished</option><option>Wishlist</option></select>
+  <select id="sort" aria-label="Sort"><option value="added">Recently added</option><option value="title">Title A–Z</option><option value="year">Year, newest</option><option value="rating">Rating, highest</option></select>
+ </div>
+ <div id="scanLog" aria-live="polite"></div>
+ <div class="stats" id="stats"></div>
+ <div class="grid" id="grid"><div class="empty"><h2>Loading your shelf…</h2></div></div>
+ <details id="io">
+  <summary>Back up or import</summary>
+  <p class="note" style="padding:8px 0 4px">Copy this text and keep it somewhere safe as a backup. To import, paste a backup here and choose Import; matching items are updated, nothing is removed.</p>
+  <textarea id="ioText" aria-label="Backup text"></textarea>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;padding-top:8px">
+   <button class="btn" id="copyBtn" type="button">Copy backup</button>
+   <button class="btn" id="impBtn" type="button">Import</button>
+  </div>
+ </details>
+ <p class="note" id="saveNote"></p>
+</main>
+
+<dialog id="dlg" aria-labelledby="dTitle">
+ <div class="dh" id="dh"><h2 id="dTitle">Add item</h2><button class="x" type="button" id="xBtn" aria-label="Close">×</button></div>
+ <div id="det"></div>
+ <form class="f" id="form">
+  <div class="full"><div class="types" id="typePick" role="group" aria-label="Type"></div></div>
+  <label class="full">Title<input id="fTitle" required autocomplete="off"></label>
+  <label><span id="creatorLbl">Creator</span><input id="fCreator" autocomplete="off"></label>
+  <label>Year<input id="fYear" inputmode="numeric" pattern="[0-9]{0,4}" autocomplete="off"></label>
+  <label id="platWrap">Platform<select id="fPlat"></select></label>
+  <label>Format<select id="fFmt"></select></label>
+  <label><span id="seriesLbl">Series / volume</span><input id="fSeries" autocomplete="off"></label>
+  <label>Status<select id="fStatus"><option>Not started</option><option>In progress</option><option>Finished</option><option>Wishlist</option></select></label>
+  <label class="full">Rating<div class="rate" id="rate"></div></label>
+  <div class="full coverRow"><b style="font-size:14px">Cover photo</b><button class="btn" type="button" id="coverBtn">Choose photo</button><button class="btn" type="button" id="coverDel">Remove</button><input type="file" id="coverFile" accept="image/*" hidden></div>
+  <label class="full">Notes<textarea id="fNotes" placeholder="Edition, condition, where it's stored, who borrowed it…"></textarea></label>
+  <div class="acts"><button class="btn del" type="button" id="delBtn">Delete</button><button class="btn" type="button" id="cancelBtn">Cancel</button><button class="btn pri" type="submit">Save</button></div>
+ </form>
+</dialog>
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="undoBtn">Undo</button></div>
+
+<script>
+{
+const TYPES={
+ movie:{label:"Movies",one:"Movie",creator:"Director",series:"Collection / franchise",formats:["4K UHD","Blu-ray","DVD","VHS","Digital"]},
+ tv:{label:"TV shows",one:"TV show",creator:"Creator",series:"Seasons owned",formats:["4K UHD","Blu-ray","DVD","VHS","Digital"]},
+ game:{label:"Video games",one:"Video game",creator:"Developer",series:"Series",formats:["Physical","Digital","Collector's edition"],platforms:["PS5","PS4","PS3","Xbox Series X|S","Xbox One","Xbox 360","Nintendo Switch","Switch 2","Wii / Wii U","PC","Retro / other"]},
+ book:{label:"Books",one:"Book",creator:"Author",series:"Series / volume",formats:["Hardcover","Paperback","Ebook","Audiobook"]},
+ comic:{label:"Comics",one:"Comic",creator:"Writer / artist",series:"Series / issue",formats:["Single issue","Trade paperback","Hardcover","Omnibus","Manga volume","Digital"]}
+};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS="mediaCatalog.items.v1";
+let formCover="",web=false,items=[],tab=localGet("mediaCatalog.tab")||"all",editing=null,formType="movie",rating=0,db=null,mode="loading",lastDeleted=null,toastT;
+
+function localGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function localSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function color(t){return getComputedStyle(document.documentElement).getPropertyValue("--"+t).trim()}
+function hue(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
+function coverBg(it){const base=color(it.type)||"#555";const a=hue(it.title)%40-20;return `linear-gradient(${150+a}deg, ${base}, color-mix(in srgb, ${base} 55%, #000 45%))`}
+
+/* ---------- storage ---------- */
+function saveLocal(){localSet(LS,JSON.stringify(items))}
+async function put(it){
+ if(mode==="db"){try{await db.doc("items/"+it.id).set(it)}catch(e){toast("Couldn't save. Check your connection and try again.")}}
+ else{const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);saveLocal();render()}
+}
+async function remove(id){
+ if(mode==="db"){try{await db.doc("items/"+id).delete()}catch(e){toast("Couldn't delete. Try again.")}}
+ else{items=items.filter(x=>x.id!==id);saveLocal();render()}
+}
+function useLocal(why){
+ mode="local";try{items=JSON.parse(localGet(LS)||"[]")}catch(e){items=[]}
+ $("saveNote").textContent=why;render();
+}
+const timer=setTimeout(()=>{if(mode==="loading")useLocal("Couldn't reach your saved catalog, so items are being saved in this browser only for now.")},10000);
+(async()=>{
+ const use=window.claude?.use;
+ if(!use){clearTimeout(timer);useLocal("Items are saved in this browser only.");return}
+ try{db=await use("db")}catch(e){db=null}
+ if(!db){clearTimeout(timer);useLocal("Sign in to Claude to save your catalog to your account. For now, items are saved in this browser only.");return}
+ db.collection("items").onSnapshot(s=>{
+  clearTimeout(timer);
+  if(mode==="local"&&items.length&&!s.docs.length)return; // keep local fallback rather than show empty
+  mode="db";items=s.docs.map(d=>({...d.data(),id:d.id}));
+  $("saveNote").textContent="Saved to your Claude account, so it's there on any device you sign in on.";
+  render();
+ },e=>{clearTimeout(timer);if(mode==="loading")useLocal("Couldn't load your saved catalog, so items are being saved in this browser only for now.")});
+})();
+
+/* ---------- view ---------- */
+function renderTabs(){
+ const counts={all:items.filter(i=>i.status!=="Wishlist").length};
+ for(const t in TYPES)counts[t]=items.filter(i=>i.type===t&&i.status!=="Wishlist").length;
+ const list=[["all","All"],...Object.entries(TYPES).map(([k,v])=>[k,v.label])];
+ $("tabs").innerHTML=list.map(([k,l])=>`<button class="tab" role="tab" type="button" data-k="${k}" aria-selected="${tab===k}">${l}<span>${counts[k]}</span></button>`).join("");
+}
+function renderFmtFilter(){
+ const cur=$("fmt").value;let opts=[];
+ const ts=tab==="all"?Object.keys(TYPES):[tab];
+ for(const t of ts){opts.push(...(TYPES[t].platforms||[]),...TYPES[t].formats)}
+ opts=[...new Set(opts)];
+ $("fmt").innerHTML=`<option value="">All formats${tab==="game"||tab==="all"?" & platforms":""}</option>`+opts.map(o=>`<option${o===cur?" selected":""}>${esc(o)}</option>`).join("");
+}
+let photoMatch=null;
+const norm=t=>sortKey(t).replace(/[^a-z0-9]+/g," ").trim();
+function matches(i){return photoMatch.some(m=>m.type===i.type||!TYPES[m.type]?(norm(i.title)===norm(m.title)||norm(i.title).includes(norm(m.title))||norm(m.title).includes(norm(i.title))):false)}
+function filtered(){
+ const q=$("q").value.trim().toLowerCase(),f=$("fmt").value,st=$("st").value,so=$("sort").value;
+ let r=items.filter(i=>(!photoMatch||matches(i))&&(photoMatch||tab==="all"||i.type===tab)&&(!f||i.format===f||i.platform===f)&&(st?i.status===st:true));
+ if(q)r=r.filter(i=>[i.title,i.creator,i.series,i.notes,i.platform,i.format,i.year].join(" ").toLowerCase().includes(q));
+ const by={added:(a,b)=>(b.added||0)-(a.added||0),title:(a,b)=>sortKey(a.title).localeCompare(sortKey(b.title)),year:(a,b)=>(+b.year||0)-(+a.year||0),rating:(a,b)=>(b.rating||0)-(a.rating||0)};
+ return r.sort(by[so]);
+}
+function okCover(c){return typeof c==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c)}
+function sortKey(t){return String(t||"").toLowerCase().replace(/^(the|a|an)\s+/,"")}
+function render(){
+ renderTabs();renderFmtFilter();
+ if($("dlg").open&&editing)renderDet();
+ const r=filtered();
+ const scope=items.filter(i=>tab==="all"||i.type===tab);
+ const owned=scope.filter(i=>i.status!=="Wishlist");
+ const done=owned.filter(i=>i.status==="Finished").length;
+ $("stats").innerHTML=scope.length?`<span><b>${owned.length}</b> owned</span><span><b>${done}</b> finished</span><span><b>${owned.filter(i=>i.status==="In progress").length}</b> in progress</span><span><b>${scope.length-owned.length}</b> on wishlist</span>${r.length!==scope.length?`<span>Showing <b>${r.length}</b></span>`:""}`:"";
+ if(mode==="loading")return;
+ if(!items.length){$("grid").innerHTML=`<div class="empty"><h2>Your shelf is empty</h2><p>Snap a photo of a movie, show, game, book or comic you own, or a whole stack of them, and it sorts itself in.</p><button class="btn pri" type="button" data-add>+ Add your first item</button></div>`;return}
+ if(!r.length){$("grid").innerHTML=`<div class="empty"><h2>Nothing matches</h2><p>Try a different search or filter.</p></div>`;return}
+ $("grid").innerHTML=r.map(i=>{
+  const T=TYPES[i.type]||TYPES.movie;
+  const tag=i.platform||i.format||T.one;
+  return `<button class="item" type="button" data-id="${esc(i.id)}" data-t="${esc(i.type)}" aria-label="Edit ${esc(i.title)}">
+  <div class="cover${okCover(i.cover)?" has":""}" style="background:${coverBg(i)}">${okCover(i.cover)?`<img alt="" src="${i.cover}">`:""}<div class="ct">${esc(i.title)}</div><div class="cb"><span class="badge">${esc(tag)}</span><span>${esc(i.year||"")}</span></div></div>
+  <div class="meta"><b>${esc(i.title)}</b><small>${esc([i.creator,i.series].filter(Boolean).join(" · ")||T.one)}</small><br><small>${esc(i.status||"")}${i.rating?` <span class="stars">${"★".repeat(i.rating)}</span>`:""}</small></div></button>`;
+ }).join("");
+}
+
+/* ---------- form ---------- */
+function setType(t){
+ formType=t;const T=TYPES[t];
+ $("typePick").innerHTML=Object.entries(TYPES).map(([k,v])=>`<button type="button" data-t="${k}" aria-pressed="${k===t}" style="${k===t?`background:${color(k)}`:""}">${v.one}</button>`).join("");
+ $("dh").style.background=color(t);
+ $("creatorLbl").textContent=T.creator;$("seriesLbl").textContent=T.series;
+ const pf=$("fFmt").value;$("fFmt").innerHTML=`<option value=""></option>`+T.formats.map(f=>`<option${f===pf?" selected":""}>${esc(f)}</option>`).join("");
+ $("platWrap").style.display=T.platforms?"":"none";
+ const pp=$("fPlat").value;$("fPlat").innerHTML=`<option value=""></option>`+(T.platforms||[]).map(f=>`<option${f===pp?" selected":""}>${esc(f)}</option>`).join("");
+ $("dTitle").textContent=(editing?"Edit ":"Add ")+T.one.toLowerCase();
+}
+function setRating(n){rating=n;$("rate").innerHTML=[1,2,3,4,5].map(k=>`<button type="button" data-r="${k}" class="${k<=n?"on":""}" aria-label="${k} star${k>1?"s":""}">★</button>`).join("")}
+function openForm(it){
+ editing=it||null;
+ $("form").reset();
+ $("fFmt").value="";$("fPlat").value="";
+ setType(it?.type||(tab!=="all"?tab:formType));
+ if(it){$("fTitle").value=it.title||"";$("fCreator").value=it.creator||"";$("fYear").value=it.year||"";$("fSeries").value=it.series||"";$("fStatus").value=it.status||"Not started";$("fNotes").value=it.notes||"";$("fFmt").value=it.format||"";$("fPlat").value=it.platform||""}
+ setRating(it?.rating||0);
+ formCover=it?.cover||"";$("coverDel").style.display=formCover?"":"none";
+ renderDet();
+ $("delBtn").style.display=it?"":"none";
+ $("dlg").showModal();setTimeout(()=>$("fTitle").focus(),30);
+}
+$("form").addEventListener("submit",e=>{
+ e.preventDefault();
+ const title=$("fTitle").value.trim();if(!title)return;
+ const it={id:editing?.id||("i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)),added:editing?.added||Date.now(),type:formType,title,
+  creator:$("fCreator").value.trim(),year:$("fYear").value.trim(),series:$("fSeries").value.trim(),status:$("fStatus").value,
+  format:$("fFmt").value,platform:TYPES[formType].platforms?$("fPlat").value:"",rating,notes:$("fNotes").value.trim()};
+ const prev=editing&&items.find(i=>i.id===editing.id);if(prev?.info&&prev.type===it.type&&prev.title===it.title)it.info=prev.info;
+ if(formCover)it.cover=formCover;
+ put(it);
+ if(!editing&&web)queueLookup(it.id);$("dlg").close();toast(editing?"Saved changes":"Added "+title,false);
+});
+$("delBtn").addEventListener("click",()=>{if(!editing)return;lastDeleted={...editing};remove(editing.id);$("dlg").close();toast("Deleted "+lastDeleted.title,true)});
+$("undoBtn").addEventListener("click",()=>{if(lastDeleted){put(lastDeleted);lastDeleted=null}$("toast").hidden=true});
+function toast(msg,undo){$("toastMsg").textContent=msg;$("undoBtn").style.display=undo?"":"none";$("toast").hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$("toast").hidden=true,undo?7000:3000)}
+
+/* ---------- scanning ---------- */
+let sample=null;
+(async()=>{try{const use=window.claude?.use;if(!use)return;const s=await use("sample");if(!s)return;const lim=await s.limits().catch(()=>({}));if(!lim.images)return;sample=s;web=!!lim.webSearch;$("scanBtn").hidden=false;$("upBtn").hidden=false;$("psBtn").hidden=false;if(web&&$("dlg").open)renderDet()}catch(e){}})();
+$("scanBtn").addEventListener("click",()=>$("cam").click());
+$("psBtn").addEventListener("click",()=>$("psFile").click());
+$("psFile").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(f)await photoSearch(f)});
+async function photoSearch(file){
+ $("psBox")?.remove();
+ const box=document.createElement("div");box.className="sl";box.id="psBox";
+ box.innerHTML=`<img alt=""><div class="spin" aria-hidden="true"></div><div class="tx">Searching your catalog for what's in this photo…</div>`;
+ box.querySelector("img").src=URL.createObjectURL(file);$("scanLog").prepend(box);
+ const tx=box.querySelector(".tx"),fin=h=>{box.querySelector(".spin")?.remove();tx.innerHTML=h;box.insertAdjacentHTML("beforeend",`<button class="dismiss" type="button" id="psClear" aria-label="Clear photo search">×</button>`)};
+ let res,cv;
+ try{cv=await toCanvas(file,1400);const img=await new Promise(r=>cv.toBlob(r,"image/jpeg",.85));res=await sample.json(prompt(),{images:[img],modelTier:"default"})}
+ catch(e){fin(e?.code==="rate_limited"?"Too many searches right now.<small>Wait a minute and try again.</small>":"Couldn't read that photo.<small>Try again with the title in clear view.</small>");return}
+ const found=(Array.isArray(res?.items)?res.items:[]).filter(m=>m&&TYPES[m.type]&&String(m.title||"").trim()).map(m=>({...m,title:String(m.title).trim().slice(0,200)}));
+ if(!found.length){fin("Couldn't recognize anything in that photo.<small>Get the title on the cover or spine in clear view and try again.</small>");return}
+ photoMatch=found;tab="all";render();
+ const owned=found.filter(m=>items.some(i=>{const pm=photoMatch;photoMatch=[m];const ok=matches(i);photoMatch=pm;return ok}));
+ const missing=found.filter(m=>!owned.includes(m));
+ box._missing=missing;box._cv=cv;
+ fin(`<b>Photo search</b>
+  ${owned.length?`<small class="ok" style="color:var(--tv)">You own: ${esc(owned.map(m=>m.title).join(", "))}. Shown below.</small>`:""}
+  ${missing.length?`<small>Not in your catalog: ${esc(missing.map(m=>m.title).join(", "))}</small><div class="chips">${missing.map((m,k)=>`<button type="button" data-addm="${k}" style="background:${color(m.type)}">+ Add ${esc(m.title)}</button>`).join("")}</div>`:""}`);
+}
+$("upBtn").addEventListener("click",()=>$("up").click());
+for(const id of["cam","up"])$(id).addEventListener("change",async e=>{const fs=[...e.target.files];e.target.value="";for(const f of fs)await scan(f)});
+$("scanLog").addEventListener("click",e=>{
+ const d=e.target.closest(".dismiss");if(d){if(d.id==="psClear"){photoMatch=null;render()}d.closest(".sl").remove();return}
+ const am=e.target.closest("[data-addm]");if(am){const bx=am.closest(".sl"),m=bx._missing[+am.dataset.addm],T=TYPES[m.type];
+  const it={id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),added:Date.now(),type:m.type,title:m.title,creator:String(m.creator||"").slice(0,200),year:String(m.year||"").replace(/\D/g,"").slice(0,4),series:String(m.series||"").slice(0,200),status:"Not started",format:T.formats.includes(m.format)?m.format:"",platform:T.platforms?.includes(m.platform)?m.platform:"",rating:0,notes:""};
+  try{const cc=crop(bx._cv,m.box);if(cc&&cc.length<120000)it.cover=cc}catch(er){}
+  put(it);if(web)queueLookup(it.id);am.remove();toast("Added "+it.title);return}
+ const c=e.target.closest("[data-id]");if(c){const it=items.find(i=>i.id===c.dataset.id);if(it)openForm(it)}
+});
+async function toCanvas(file,max){
+ const bmp=await createImageBitmap(file);const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
+ const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+ c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);bmp.close?.();return c;
+}
+function crop(c,box){
+ let x0=0,y0=0,x1=1,y1=1;
+ if(Array.isArray(box)&&box.length===4&&box.every(n=>typeof n==="number"&&n>=0&&n<=1.01)){[x0,y0,x1,y1]=box;if(x1<x0)[x0,x1]=[x1,x0];if(y1<y0)[y0,y1]=[y1,y0]}
+ const pw=(x1-x0)*.04,ph=(y1-y0)*.04;x0=Math.max(0,x0-pw);y0=Math.max(0,y0-ph);x1=Math.min(1,x1+pw);y1=Math.min(1,y1+ph);
+ const sw=(x1-x0)*c.width,sh=(y1-y0)*c.height;if(sw<40||sh<40||sw/sh<.4)return "";
+ const k=Math.min(1,360/Math.max(sw,sh)),o=document.createElement("canvas");o.width=Math.round(sw*k);o.height=Math.round(sh*k);
+ o.getContext("2d").drawImage(c,x0*c.width,y0*c.height,sw,sh,0,0,o.width,o.height);return o.toDataURL("image/jpeg",.78);
+}
+function prompt(){
+ const fm=Object.entries(TYPES).map(([k,v])=>`- ${k}: format one of ${JSON.stringify(v.formats)}${v.platforms?`; platform one of ${JSON.stringify(v.platforms)}`:""}; "creator" means ${v.creator.toLowerCase()}; "series" means ${v.series.toLowerCase()}`).join("\n");
+ return `You catalog a person's physical media collection from a photo they took. Identify every distinct movie, TV show, video game, book or comic in the photo whose cover, case or spine you can read well enough to be confident. Ignore anything you can't identify confidently; never guess a title.
+
+Reply with only JSON: {"items":[{"type":"movie|tv|game|book|comic","title":"","creator":"","year":"","series":"","format":"","platform":"","box":[x0,y0,x1,y1]}]}
+"box" is where that item's front cover (or spine, if only the spine shows) sits in the photo, as fractions of the image width and height from the top-left corner, e.g. [0.1,0.05,0.55,0.9].
+Rules per type:
+${fm}
+Use the official title as published. Fill creator, year and series from your knowledge when you are confident, otherwise "". Pick format and platform from visible clues (case style, logos, size); use "" if unsure, and "" for platform on non-games. A TV box set is type tv. Manga and graphic novels are comic. If nothing is identifiable, return {"items":[]}.`;
+}
+async function scan(file){
+ const row=document.createElement("div");row.className="sl";
+ const url=URL.createObjectURL(file);
+ row.innerHTML=`<img alt=""><div class="spin" aria-hidden="true"></div><div class="tx">Reading your photo…<small>This takes a few seconds</small></div>`;
+ row.querySelector("img").src=url;
+ $("scanLog").prepend(row);
+ const tx=row.querySelector(".tx"),done=(html)=>{row.querySelector(".spin")?.remove();tx.innerHTML=html;row.insertAdjacentHTML("beforeend",`<button class="dismiss" type="button" aria-label="Dismiss">×</button>`)};
+ let res;
+ try{
+  var cv=await toCanvas(file,1400);const img=await new Promise(r=>cv.toBlob(r,"image/jpeg",.85));
+  res=await sample.json(prompt(),{images:[img],modelTier:"default"});
+ }catch(e){
+  if(e?.code==="not_granted"){done(`Scanning isn't allowed on this page.<small>Use "Type it in" instead.</small>`);$("scanBtn").hidden=$("upBtn").hidden=true;return}
+  done(e?.code==="rate_limited"?`Too many scans right now.<small>Wait a minute and try again.</small>`:`Couldn't read that photo.<small>Try again with the cover in good light.</small>`);return;
+ }
+ const found=Array.isArray(res?.items)?res.items:[];
+ const added=[],dupes=[];
+ for(const r of found){
+  if(!r||!TYPES[r.type]||!String(r.title||"").trim())continue;
+  const T=TYPES[r.type],title=String(r.title).trim().slice(0,200);
+  if(items.some(i=>i.type===r.type&&i.title.toLowerCase()===title.toLowerCase())||added.some(a=>a.type===r.type&&a.title.toLowerCase()===title.toLowerCase())){dupes.push(title);continue}
+  const it={id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),added:Date.now(),type:r.type,title,
+   creator:String(r.creator||"").slice(0,200),year:String(r.year||"").replace(/\D/g,"").slice(0,4),series:String(r.series||"").slice(0,200),
+   status:"Not started",format:T.formats.includes(r.format)?r.format:"",platform:T.platforms?.includes(r.platform)?r.platform:"",rating:0,notes:""};
+  try{const cc=crop(cv,r.box);if(cc&&cc.length<120000)it.cover=cc}catch(e){}
+  added.push(it);await put(it);if(web)queueLookup(it.id);
+ }
+ if(!added.length&&!dupes.length){done(`Couldn't recognize anything.<small>Get the title on the cover or spine in clear view and try again.</small>`);return}
+ done(`${added.length?`<span class="ok">Added ${added.length} item${added.length>1?"s":""}</span> · tap one to fix anything`:"Nothing new added"}
+  ${added.length?`<div class="chips">${added.map(a=>`<button type="button" data-id="${esc(a.id)}" style="background:${color(a.type)}">${esc(a.title)} → ${esc(TYPES[a.type].label)}</button>`).join("")}</div>`:""}
+  ${dupes.length?`<small>Already in your catalog: ${esc(dupes.join(", "))}</small>`:""}`);
+}
+
+/* ---------- online details ---------- */
+const SCHEMA={
+ game:`{"developer":"","publisher":"","releaseYear":"","ageRating":"e.g. ESRB M","criticScore":"e.g. Metacritic 94/100","userScore":"e.g. 8.7/10 on Metacritic","summary":"two sentences","coverArtUrl":"a page showing the official cover art","manualUrl":"a page with the game's instruction manual (scan or PDF), e.g. on archive.org or the publisher's site, or \"\"","marketValue":{"loose":"$","complete":"$","new":"$","source":"e.g. PriceCharting","asOf":"Month Year"},"sources":[{"title":"","url":""}]}`,
+ movie:`{"director":"","releaseYear":"","ageRating":"e.g. PG-13","imdbRating":"e.g. 8.1/10","rottenTomatoes":"e.g. 92%","summary":"two sentences","cast":["Actor as Character"],"trivia":["short fact in your own words"],"posterUrl":"a page showing the official poster or cover art","marketValue":{"used":"$","new":"$","source":"","asOf":"Month Year"},"sources":[{"title":"","url":""}]}`,
+ tv:`{"creator":"","years":"e.g. 2008–2013","network":"","ageRating":"e.g. TV-MA","imdbRating":"e.g. 9.5/10","rottenTomatoes":"","summary":"two sentences","cast":["Actor as Character"],"trivia":["short fact in your own words"],"posterUrl":"a page showing the official poster or cover art","sources":[{"title":"","url":""}]}`,
+ book:`{"author":"","publisher":"","releaseYear":"","pages":"","rating":"e.g. Goodreads 4.3/5","summary":"two sentences","reviews":[{"source":"publication or site","verdict":"one sentence, in your own words, on what the review said","url":""}],"coverArtUrl":"a page showing the official cover","sources":[{"title":"","url":""}]}`,
+ comic:`{"writer":"","artist":"","publisher":"","releaseYear":"","rating":"e.g. Goodreads 4.4/5","summary":"two sentences","reviews":[{"source":"publication or site","verdict":"one sentence, in your own words, on what the review said","url":""}],"coverArtUrl":"a page showing the official cover","marketValue":{"value":"$","source":"","asOf":"Month Year"},"sources":[{"title":"","url":""}]}`
+};
+const LIMITS={cast:6,trivia:4,reviews:3,sources:6};
+const LABELS={developer:"Developer",publisher:"Publisher",releaseYear:"Released",years:"Aired",network:"Network",ageRating:"Age rating",criticScore:"Critic score",userScore:"User score",imdbRating:"IMDb",rottenTomatoes:"Rotten Tomatoes",director:"Director",creator:"Creator",author:"Author",writer:"Writer",artist:"Artist",pages:"Pages",rating:"Rating"};
+let looking=new Set(),lookQ=Promise.resolve();
+function queueLookup(id){if(looking.has(id))return;looking.add(id);if($("dlg").open&&editing?.id===id)renderDet();lookQ=lookQ.then(()=>lookup(id)).catch(()=>{})}
+const str=(v,n=300)=>typeof v==="string"||typeof v==="number"?String(v).trim().slice(0,n):"";
+const link=u=>typeof u==="string"&&/^https:\/\/[^\s"'<>]+$/.test(u)?u.slice(0,500):"";
+function clean(raw,type){
+ const o={};if(!raw||typeof raw!=="object")return o;
+ for(const k of Object.keys(LABELS))if(str(raw[k]))o[k]=str(raw[k],80);
+ if(str(raw.summary))o.summary=str(raw.summary,600);
+ for(const k of["cast","trivia"])if(Array.isArray(raw[k]))o[k]=raw[k].map(x=>str(x,240)).filter(Boolean).slice(0,LIMITS[k]);
+ if(Array.isArray(raw.reviews))o.reviews=raw.reviews.map(x=>({source:str(x?.source,80),verdict:str(x?.verdict,300),url:link(x?.url)})).filter(x=>x.verdict).slice(0,3);
+ if(Array.isArray(raw.sources))o.sources=raw.sources.map(x=>({title:str(x?.title,100)||"Source",url:link(x?.url)})).filter(x=>x.url).slice(0,6);
+ for(const k of["coverArtUrl","posterUrl","manualUrl"])if(link(raw[k]))o[k]=link(raw[k]);
+ if(raw.marketValue&&typeof raw.marketValue==="object"){const m={};for(const k of["loose","complete","new","used","value","source","asOf"])if(str(raw.marketValue[k]))m[k]=str(raw.marketValue[k],60);if(Object.keys(m).some(k=>!["source","asOf"].includes(k)))o.marketValue=m}
+ o.checked=Date.now();return o;
+}
+async function lookup(id){
+ let it;for(let n=0;n<30&&!(it=items.find(i=>i.id===id));n++)await new Promise(r=>setTimeout(r,100));
+ if(!it||!sample||!web){looking.delete(id);return}
+ const T=TYPES[it.type];
+ const q=`Look up this ${T.one.toLowerCase()}: "${it.title}"${it.year?` (${it.year})`:""}${it.platform?`, ${it.platform} version`:""}${it.format?`, ${it.format}`:""}${it.creator?`, by ${it.creator}`:""}.
+Search the web for accurate, current information. Reply with only JSON in exactly this shape:
+${SCHEMA[it.type]}
+Rules: Use "" or [] for anything you can't verify from what you found. Every URL must be a real https page that appeared in your search results; never make one up. Write summaries, trivia and review verdicts in your own words, briefly; don't copy text. ${it.type==="game"||it.type==="movie"||it.type==="comic"?"Market value is for this exact platform and format, in US dollars, from current sold-price trackers. ":""}Cast: up to 6 notable actors. Trivia: up to 4. Reviews: up to 3 from professional critics or major sites.`;
+ let raw,err="";
+ try{raw=await sample.json(q,{webSearch:true,modelTier:"default"})}catch(e){err=e?.code==="rate_limited"?"Too many lookups right now. Try again in a minute.":e?.code==="not_granted"?"Looking things up isn't allowed on this page.":"Couldn't look this up. Try again."}
+ looking.delete(id);
+ const cur=items.find(i=>i.id===id);
+ if(err||!cur){if(err)toast(err);if($("dlg").open&&editing?.id===id)renderDet();return}
+ const info=clean(raw,cur.type);const upd={...cur,info};
+ const who=info.developer||info.director||info.creator||info.author||[info.writer,info.artist].filter(Boolean).join(" / ");
+ if(!cur.creator&&who)upd.creator=who.slice(0,200);
+ if(!cur.year){const y=String(info.releaseYear||info.years||"").match(/\d{4}/);if(y)upd.year=y[0]}
+ await put(upd);
+ if(mode==="db"){const i=items.findIndex(x=>x.id===id);if(i>=0)items[i]=upd}
+ if($("dlg").open&&editing?.id===id){editing=upd;renderDet()}
+}
+function renderDet(){
+ const it=editing&&(items.find(i=>i.id===editing.id)||editing);
+ if(!it){$("det").innerHTML="";return}
+ const d=it.info||{},T=TYPES[it.type]||TYPES.movie,busy=looking.has(it.id);
+ const facts=Object.keys(LABELS).filter(k=>d[k]).map(k=>`<div class="fact"><small>${LABELS[k]}</small><b>${esc(d[k])}</b></div>`);
+ const mv=d.marketValue;
+ if(mv)for(const[k,l]of[["loose","Loose"],["complete","Complete in box"],["new","New / sealed"],["used","Used"],["value","Value"]])if(mv[k])facts.push(`<div class="fact"><small>Market value · ${l}</small><b>${esc(mv[k])}</b></div>`);
+ const ul=(h,a)=>a?.length?`<div class="dsec"><h3>${h}</h3><ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:"";
+ const links=[[d.manualUrl,"Instruction manual"],[d.coverArtUrl||d.posterUrl,it.type==="movie"||it.type==="tv"?"Official poster / art":"Official cover art"]].filter(x=>x[0]);
+ $("det").innerHTML=`<div class="dtop"><div class="pic" style="background:${coverBg(it)}">${okCover(it.cover)?`<img alt="Cover of ${esc(it.title)}" src="${it.cover}">`:""}</div><div style="flex:1">
+  <h2 style="font-size:24px;margin-bottom:6px">${esc(it.title)}</h2>${d.summary?`<p class="dsum">${esc(d.summary)}</p>`:""}
+  ${links.length?`<div class="srcs" style="font-size:15px">${links.map(([u,l])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${l} ↗</a>`).join("")}</div>`:""}</div></div>
+  ${facts.length?`<div class="facts">${facts.join("")}</div>`:""}
+  ${mv&&(mv.source||mv.asOf)?`<p class="note" style="padding:0">Market value is an estimate${mv.source?" from "+esc(mv.source):""}${mv.asOf?", "+esc(mv.asOf):""}. Prices change.</p>`:""}
+  ${ul("Notable cast",d.cast)}${ul("Trivia",d.trivia)}
+  ${d.reviews?.length?`<div class="dsec"><h3>What reviewers said</h3><ul>${d.reviews.map(r=>`<li>${r.source?`<b>${esc(r.source)}:</b> `:""}${esc(r.verdict)}${r.url?` <a href="${esc(r.url)}" target="_blank" rel="noopener">Read ↗</a>`:""}</li>`).join("")}</ul></div>`:""}
+  ${d.sources?.length?`<div class="srcs">Sources: ${d.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join("")}</div>`:""}
+  <div class="dbtns">${busy?`<div class="spin" aria-hidden="true"></div><span>Looking up ${esc(T.one.toLowerCase())} details online…</span>`:web?`<button class="btn" type="button" id="lookBtn">${d.checked?"Refresh details":"Look up details online"}</button>${d.checked?`<span class="note">Checked ${new Date(d.checked).toLocaleDateString()}</span>`:""}`:d.checked?`<span class="note">Checked ${new Date(d.checked).toLocaleDateString()}</span>`:""}</div>`;
+}
+$("det").addEventListener("click",e=>{if(e.target.id==="lookBtn"&&editing){queueLookup(editing.id);renderDet()}});
+$("coverBtn").addEventListener("click",()=>$("coverFile").click());
+$("coverDel").addEventListener("click",()=>{formCover="";$("coverDel").style.display="none";toast("Cover removed when you save")});
+$("coverFile").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const c=await toCanvas(f,1400);formCover=crop(c,[0,0,1,1])||c.toDataURL("image/jpeg",.7);$("coverDel").style.display="";toast("New cover set. Save to keep it.")}catch(er){toast("Couldn't use that photo")}});
+
+/* ---------- events ---------- */
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(!b)return;tab=b.dataset.k;localSet("mediaCatalog.tab",tab);if(photoMatch){photoMatch=null;$("psBox")?.remove()}$("fmt").value="";render()});
+$("grid").addEventListener("click",e=>{if(e.target.closest("[data-add]"))return openForm();const b=e.target.closest("[data-id]");if(b)openForm(items.find(i=>i.id===b.dataset.id))});
+$("typePick").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b)setType(b.dataset.t)});
+$("rate").addEventListener("click",e=>{const b=e.target.closest("[data-r]");if(b)setRating(+b.dataset.r===rating?0:+b.dataset.r)});
+$("addBtn").addEventListener("click",()=>openForm());
+$("xBtn").addEventListener("click",()=>$("dlg").close());
+$("cancelBtn").addEventListener("click",()=>$("dlg").close());
+for(const id of["q","fmt","st","sort"])$(id).addEventListener("input",render);
+$("io").addEventListener("toggle",()=>{if($("io").open)$("ioText").value=JSON.stringify(items.map(({id,...r})=>({id,...r})),null,1)});
+$("copyBtn").addEventListener("click",async()=>{$("ioText").value=JSON.stringify(items,null,1);try{await navigator.clipboard.writeText($("ioText").value);toast("Backup copied")}catch(e){$("ioText").select();toast("Select all and copy the text")}});
+$("impBtn").addEventListener("click",async()=>{
+ let arr;try{arr=JSON.parse($("ioText").value)}catch(e){return toast("That text isn't a valid backup")}
+ if(!Array.isArray(arr))return toast("That text isn't a valid backup");
+ let n=0;for(const r of arr){if(!r||!r.title||!TYPES[r.type])continue;const it={id:String(r.id||("i"+Date.now().toString(36)+n)),added:+r.added||Date.now(),type:r.type,title:String(r.title),creator:String(r.creator||""),year:String(r.year||""),series:String(r.series||""),status:String(r.status||"Not started"),format:String(r.format||""),platform:String(r.platform||""),rating:Math.max(0,Math.min(5,+r.rating||0)),notes:String(r.notes||"")};await put(it);n++}
+ toast(`Imported ${n} item${n===1?"":"s"}`);
+});
+addEventListener("claude:export",e=>e.detail.setRows("#grid",filtered().map(i=>({Type:TYPES[i.type]?.one||i.type,Title:i.title,Creator:i.creator,Year:i.year,Series:i.series,Platform:i.platform,Format:i.format,Status:i.status,Rating:i.rating||"",Notes:i.notes}))));
+renderTabs();renderFmtFilter();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#q,#fmt,#st,#sort').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

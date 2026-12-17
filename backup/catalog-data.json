@@ -1,0 +1,67 @@
+[
+ {
+  "added": 1797538280250,
+  "creator": "Martin Scorsese",
+  "format": "",
+  "id": "imxrzvpruzbirr",
+  "info": {
+   "ageRating": "PG",
+   "cast": [
+    "Asa Butterfield as Hugo Cabret",
+    "Chlo\u00eb Grace Moretz as Isabelle",
+    "Ben Kingsley as Georges M\u00e9li\u00e8s",
+    "Sacha Baron Cohen as Station Inspector",
+    "Christopher Lee as Monsieur Labisse"
+   ],
+   "checked": 1797538296438,
+   "director": "Martin Scorsese",
+   "imdbRating": "7.5/10",
+   "marketValue": {
+    "asOf": "August 2026",
+    "new": "$5.25",
+    "source": "eBay (standard Blu-ray; used figure is a sold listing, new f",
+    "used": "$6.99"
+   },
+   "posterUrl": "https://www.imdb.com/title/tt0970179/",
+   "releaseYear": "2011",
+   "rottenTomatoes": "93%",
+   "sources": [
+    {
+     "title": "Hugo (2011) - IMDb",
+     "url": "https://www.imdb.com/title/tt0970179/"
+    },
+    {
+     "title": "Hugo - Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q206576"
+    },
+    {
+     "title": "Hugo - TV Insider",
+     "url": "https://www.tvinsider.com/show/hugo/"
+    },
+    {
+     "title": "Hugo Blu-ray - eBay sold listing",
+     "url": "https://www.ebay.ca/itm/398313264687"
+    },
+    {
+     "title": "Hugo (Blu-ray Disc, 2013) - eBay",
+     "url": "https://www.ebay.com/p/141747521?iid=115671350420"
+    }
+   ],
+   "summary": "In 1931 Paris, an orphan who secretly lives in a train station's walls tries to repair a broken automaton left by his late father. The mystery draws him into a friendship that leads to a forgotten pioneer of early cinema.",
+   "trivia": [
+    "The film is adapted from Brian Selznick's 2007 novel The Invention of Hugo Cabret.",
+    "It won 5 Academy Awards.",
+    "Scenes set in the Paris station were filmed at Peterborough Station in England.",
+    "It was shot and released in 3D, and early viewers praised its 3D work."
+   ]
+  },
+  "notes": "",
+  "platform": "",
+  "rating": 0,
+  "series": "",
+  "status": "Not started",
+  "title": "hugo",
+  "type": "movie",
+  "year": "2011"
+ }
+]
