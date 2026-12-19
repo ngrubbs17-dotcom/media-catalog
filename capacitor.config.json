@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.ngrubbs17.mediacatalog",
+  "appName": "Media Catalog",
+  "webDir": "www",
+  "backgroundColor": "#111214",
+  "ios": { "contentInset": "never" },
+  "android": { "allowMixedContent": false }
+}

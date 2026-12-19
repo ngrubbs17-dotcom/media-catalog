@@ -322,7 +322,7 @@ async function setMode(m) {
     $("torchBtn").hidden = !torchAvailable(); $("torchBtn").setAttribute("aria-pressed", "false");
     if (m === "barcode") { scanning = true; await watchBarcodes(video, onCode); }
   } catch (e) {
-    $("camMsg").textContent = location.protocol !== "https:" && location.hostname !== "localhost" ? "The camera needs the app's https address." : "Camera unavailable. Allow camera access, or use a photo.";
+    $("camMsg").textContent = !window.Capacitor && location.protocol !== "https:" && location.hostname !== "localhost" ? "The camera needs the app's https address." : "Camera unavailable. Allow camera access, or use a photo.";
   }
 }
 function closeScan() { scanning = false; stopCamera(video); }
@@ -534,4 +534,4 @@ window.addEventListener("storage", (e) => { if (e.key === LS.items) { all = load
 
 render();
 if (cfg.worker && cfg.token) doSync();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:" && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register("sw.js").catch(() => {});
